@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pocket_pig/data/services/background_music_service.dart';
 import 'package:pocket_pig/domain/models/pig_customization.dart';
+import 'package:pocket_pig/domain/models/pig_mood.dart';
 import 'package:pocket_pig/main.dart';
 import 'package:pocket_pig/ui/features/piggy_bank/views/widgets/piggy_bank_3d.dart';
 
@@ -325,5 +326,128 @@ void main() {
       (WidgetTester tester) async {
     final data = await rootBundle.load('assets/audio/cat_friend.mp3');
     expect(data.lengthInBytes, greaterThan(1000000));
+  });
+
+  testWidgets('Depositing ฿500 triggers 3D heart-eyes emotion smoothly',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('money_note_500')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+
+    final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
+    expect(pigWidget.mood, PigMood.heartEyes);
+    expect(find.byKey(const Key('money_rain_backdrop_active')), findsNothing);
+
+    // Pump across heartbeat and floating mini-hearts animation frames
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+
+    // Wait for heart-eyes emotion to smoothly settle back to idle
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      tester.widget<PiggyBank3D>(find.byType(PiggyBank3D)).mood,
+      PigMood.idle,
+    );
+  });
+
+  testWidgets(
+      'Depositing ฿1,000 triggers shocked 3D dollar eyes and fading money rain',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    // Open Cash Check dialog and deposit ฿1,000
+    await tester.tap(find.byKey(const Key('money_cash_check')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(
+      find.byKey(const Key('cash_check_amount_input')),
+      '1000',
+    );
+    await tester.tap(find.byKey(const Key('cash_check_submit_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+
+    final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
+    expect(pigWidget.mood, PigMood.shockedRich);
+    expect(find.byKey(const Key('money_rain_backdrop_active')), findsOneWidget);
+
+    // Pump through shock bulge, 3D "$" spin, and background money rain frames
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(tester.takeException(), isNull);
+
+    // Wait for shock mood and 5.4s money rain fade-out to complete cleanly
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      tester.widget<PiggyBank3D>(find.byType(PiggyBank3D)).mood,
+      PigMood.idle,
+    );
+    expect(find.byKey(const Key('money_rain_backdrop_active')), findsNothing);
+  });
+
+  testWidgets('Long-pressing and pulling piggy stretches and snaps back elastically',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    final pigCenter = tester.getCenter(find.byType(PiggyBank3D));
+    final gesture = await tester.startGesture(pigCenter);
+    // Hold past the 300ms long-press stretch activation threshold
+    await tester.pump(const Duration(milliseconds: 360));
+
+    // Pull the piggy outward in steps like rubber
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(18, -10));
+      await tester.pump(const Duration(milliseconds: 32));
+    }
+
+    // Release so the elastic damped spring snaps back with rebound oscillations
+    await gesture.up();
+    await tester.pump();
+
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+
+    final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
+    expect(pigWidget.cheerMessage, isNotNull);
+    expect(tester.takeException(), isNull);
+
+    // Allow stretch cheer timers to finish cleanly
+    await tester.pump(const Duration(seconds: 3));
   });
 }

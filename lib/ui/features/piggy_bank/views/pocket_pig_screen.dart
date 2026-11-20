@@ -10,6 +10,7 @@ import 'widgets/cash_check_dialog.dart';
 import 'widgets/floating_money_item.dart';
 import 'widgets/flying_money_overlay.dart';
 import 'widgets/history_sheet.dart';
+import 'widgets/money_rain_backdrop.dart';
 import 'widgets/piggy_bank_3d.dart';
 import 'widgets/savings_header.dart';
 import 'widgets/wardrobe_sheet.dart';
@@ -201,6 +202,20 @@ class _PocketPigScreenState extends State<PocketPigScreen>
               children: <Widget>[
                 const _PinkDreamBackdrop(),
 
+                // Atmospheric 3D money rain behind the piggy when depositing >= ฿1,000
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ListenableBuilder(
+                      listenable: widget.viewModel,
+                      builder: (BuildContext context, Widget? child) {
+                        return MoneyRainBackdrop(
+                          triggerVersion: widget.viewModel.moneyRainVersion,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+
                 SafeArea(
                   child: Center(
                     child: ConstrainedBox(
@@ -354,6 +369,7 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                                   cheerMessage: vm.cheerMessage,
                                   fullnessRatio: vm.goalProgress,
                                   onTapPig: vm.petPig,
+                                  onStretchReleased: vm.onPigStretchReleased,
                                 ),
 
                                 const Spacer(flex: 3),

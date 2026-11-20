@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,7 +10,9 @@ import '../../../../../domain/models/pig_mood.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
 
 /// Interactive 3D-shaded sculpted piggy bank centerpiece with unlockable
-/// skins (pink, silver, gold) and 3D-projected accessories.
+/// skins (pink, silver, gold), 3D-projected accessories, cartoon surreal
+/// deposit emotions (฿500 3D heart eyes, ≥฿1,000 bulging 3D "$" eyes & puff),
+/// and long-press rubber stretch physics with elastic snap-back.
 class PiggyBank3D extends StatefulWidget {
   const PiggyBank3D({
     super.key,
@@ -21,6 +24,7 @@ class PiggyBank3D extends StatefulWidget {
     required this.petVersion,
     required this.slotAnchorKey,
     required this.onTapPig,
+    this.onStretchReleased,
     this.customization = const PigCustomization(),
     this.lastDepositedItem,
     this.cheerMessage,
@@ -35,6 +39,7 @@ class PiggyBank3D extends StatefulWidget {
   final int petVersion;
   final GlobalKey slotAnchorKey;
   final VoidCallback onTapPig;
+  final ValueChanged<double>? onStretchReleased;
   final PigCustomization customization;
   final MoneyItem? lastDepositedItem;
   final String? cheerMessage;
@@ -50,12 +55,35 @@ class _PiggyBank3DState extends State<PiggyBank3D>
   late final AnimationController _celebrateController;
   late final AnimationController _petController;
 
+  Duration? _lastElapsed;
+
+  // Smooth 3D orientation state
   double _currentYaw = 0.0;
   double _currentPitch = 0.0;
   double _dragYaw = 0.0;
   double _dragPitch = 0.0;
   bool _isDragging = false;
   bool _isHovered = false;
+
+  // Long-press rubber stretch & 2D elastic damped spring-damper state
+  bool _isStretching = false;
+  Offset _stretchTarget = Offset.zero;
+  Offset _stretchOffset = Offset.zero; // Normalized in piggy-radius units
+  Offset _stretchVelocity = Offset.zero;
+  double _grabSquish = 0.0; // Brief squishy anticipation pulse on hold lock
+  double _peakStretchRatio = 0.0;
+  bool _crossedHighTensionHaptic = false;
+  double _stretchFaceBlend = 0.0;
+  double _stretchBurstT = 1.0; // 0..1 pop rings on snap-back release
+
+  // Smooth cartoon emotion transition blends & elastic pop clocks
+  double _heartBlend = 0.0;
+  double _heartPopT = 0.0;
+  double _heartBeatClock = 0.0;
+
+  double _shockBlend = 0.0;
+  double _shockPopT = 0.0;
+  double _shockClock = 0.0;
 
   final List<_CelebrationParticle> _particles = <_CelebrationParticle>[];
   final math.Random _random = math.Random(42);
@@ -69,18 +97,26 @@ class _PiggyBank3DState extends State<PiggyBank3D>
       vsync: this,
       duration: const Duration(milliseconds: 4200),
     )
-      ..addListener(_stepOrientation)
+      ..addListener(_stepPhysics)
       ..repeat();
 
     _celebrateController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1150),
+      duration: const Duration(milliseconds: 1250),
     );
 
     _petController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
     );
+
+    if (widget.mood == PigMood.heartEyes) {
+      _heartBlend = 1.0;
+      _heartPopT = 0.0;
+    } else if (widget.mood == PigMood.shockedRich) {
+      _shockBlend = 1.0;
+      _shockPopT = 0.0;
+    }
   }
 
   @override
@@ -92,36 +128,257 @@ class _PiggyBank3DState extends State<PiggyBank3D>
     if (widget.petVersion != oldWidget.petVersion) {
       _triggerPetBounce();
     }
+    if (widget.mood == PigMood.heartEyes &&
+        (oldWidget.mood != PigMood.heartEyes ||
+            widget.celebrationVersion != oldWidget.celebrationVersion)) {
+      _heartPopT = 0.0;
+      _heartBeatClock = 0.0;
+    }
+    if (widget.mood == PigMood.shockedRich &&
+        (oldWidget.mood != PigMood.shockedRich ||
+            widget.celebrationVersion != oldWidget.celebrationVersion)) {
+      _shockPopT = 0.0;
+      _shockClock = 0.0;
+    }
   }
 
-  void _stepOrientation() {
-    final desiredYaw = _isDragging
-        ? _dragYaw
-        : (widget.targetYaw + _dragYaw).clamp(-0.55, 0.55);
-    final desiredPitch = _isDragging
-        ? _dragPitch
-        : (widget.targetPitch + _dragPitch).clamp(-0.36, 0.36);
+  static double _tanh(double x) {
+    if (x > 20.0) return 1.0;
+    if (x < -20.0) return -1.0;
+    final e2x = math.exp(2.0 * x);
+    return (e2x - 1.0) / (e2x + 1.0);
+  }
+
+  void _stepPhysics() {
+    final elapsed = _idleController.lastElapsedDuration;
+    double dt = 1.0 / 60.0;
+    if (elapsed != null && _lastElapsed != null) {
+      final deltaUs = (elapsed - _lastElapsed!).inMicroseconds;
+      if (deltaUs > 0) {
+        dt = (deltaUs / 1000000.0).clamp(0.004, 0.033);
+      }
+    }
+    _lastElapsed = elapsed;
+
+    // 1. Smooth 3D orientation (also glances gently toward pull vector while stretched)
+    final stretchLookYaw = (_stretchOffset.dx * 0.28).clamp(-0.36, 0.36);
+    final stretchLookPitch = (-_stretchOffset.dy * 0.22).clamp(-0.24, 0.24);
+    final desiredYaw = _isStretching
+        ? stretchLookYaw
+        : (_isDragging
+              ? _dragYaw
+              : (widget.targetYaw + _dragYaw + stretchLookYaw * 0.45).clamp(
+                  -0.55,
+                  0.55,
+                ));
+    final desiredPitch = _isStretching
+        ? stretchLookPitch
+        : (_isDragging
+              ? _dragPitch
+              : (widget.targetPitch + _dragPitch + stretchLookPitch * 0.45)
+                  .clamp(-0.36, 0.36));
 
     if (!_isDragging) {
-      _dragYaw *= 0.88;
-      _dragPitch *= 0.88;
+      final dragDecay = math.exp(-7.6 * dt);
+      _dragYaw *= dragDecay;
+      _dragPitch *= dragDecay;
       if (_dragYaw.abs() < 0.001) _dragYaw = 0;
       if (_dragPitch.abs() < 0.001) _dragPitch = 0;
     }
 
-    _currentYaw += (desiredYaw - _currentYaw) * 0.14;
-    _currentPitch += (desiredPitch - _currentPitch) * 0.14;
+    final orientAlpha = 1.0 - math.exp(-9.0 * dt);
+    _currentYaw += (desiredYaw - _currentYaw) * orientAlpha;
+    _currentPitch += (desiredPitch - _currentPitch) * orientAlpha;
+
+    // 2. 2D Elastic Rubber Spring-Damper (Symplectic Euler, unconditionally stable)
+    if (_isStretching) {
+      // Stiff, near-critically damped spring so rubber tracks finger with tactile weight
+      const holdStiffness = 380.0;
+      const holdDamping = 34.0;
+      final ax =
+          holdStiffness * (_stretchTarget.dx - _stretchOffset.dx) -
+          holdDamping * _stretchVelocity.dx;
+      final ay =
+          holdStiffness * (_stretchTarget.dy - _stretchOffset.dy) -
+          holdDamping * _stretchVelocity.dy;
+      _stretchVelocity = Offset(
+        _stretchVelocity.dx + ax * dt,
+        _stretchVelocity.dy + ay * dt,
+      );
+      _stretchOffset = Offset(
+        _stretchOffset.dx + _stretchVelocity.dx * dt,
+        _stretchOffset.dy + _stretchVelocity.dy * dt,
+      );
+    } else if (_stretchOffset.distanceSquared > 0.000004 ||
+        _stretchVelocity.distanceSquared > 0.0002) {
+      // Juicy underdamped rubber twang (ζ ≈ 0.26 -> 3–4 lively elastic rebounds!)
+      const snapStiffness = 295.0;
+      const snapDamping = 9.0;
+      final ax =
+          -snapStiffness * _stretchOffset.dx - snapDamping * _stretchVelocity.dx;
+      final ay =
+          -snapStiffness * _stretchOffset.dy - snapDamping * _stretchVelocity.dy;
+      _stretchVelocity = Offset(
+        _stretchVelocity.dx + ax * dt,
+        _stretchVelocity.dy + ay * dt,
+      );
+      _stretchOffset = Offset(
+        _stretchOffset.dx + _stretchVelocity.dx * dt,
+        _stretchOffset.dy + _stretchVelocity.dy * dt,
+      );
+    } else {
+      _stretchOffset = Offset.zero;
+      _stretchVelocity = Offset.zero;
+    }
+
+    if (_grabSquish > 0.001) {
+      _grabSquish *= math.exp(-7.5 * dt);
+      if (_grabSquish < 0.002) _grabSquish = 0.0;
+    }
+    if (_stretchBurstT < 1.0) {
+      _stretchBurstT = (_stretchBurstT + dt * 1.65).clamp(0.0, 1.0);
+    }
+
+    // Smooth stretch facial expression blend
+    final stretchMag = _stretchOffset.distance;
+    final wantStretchFace = _isStretching || stretchMag > 0.14;
+    final stretchFaceTarget = wantStretchFace ? 1.0 : 0.0;
+    final stretchFaceAlpha = 1.0 - math.exp(-(wantStretchFace ? 12.0 : 6.5) * dt);
+    _stretchFaceBlend += (stretchFaceTarget - _stretchFaceBlend) * stretchFaceAlpha;
+    if (_stretchFaceBlend < 0.005) _stretchFaceBlend = 0.0;
+
+    // 3. Smooth ฿500 Heart-Eyes transition & heartbeat clock
+    final isHeartMood = widget.mood == PigMood.heartEyes;
+    final heartTarget = isHeartMood ? 1.0 : 0.0;
+    final heartRate = isHeartMood ? 11.0 : 5.5;
+    _heartBlend += (heartTarget - _heartBlend) * (1.0 - math.exp(-heartRate * dt));
+    if (_heartBlend < 0.005 && !isHeartMood) {
+      _heartBlend = 0.0;
+    }
+    if (_heartBlend > 0.0) {
+      _heartPopT = (_heartPopT + dt * 1.45).clamp(0.0, 1.0);
+      _heartBeatClock += dt;
+    }
+
+    // 4. Smooth ≥฿1,000 Shocked-Rich "$" Eyes transition & tremor clock
+    final isShockMood = widget.mood == PigMood.shockedRich;
+    final shockTarget = isShockMood ? 1.0 : 0.0;
+    final shockRate = isShockMood ? 16.0 : 4.5;
+    _shockBlend += (shockTarget - _shockBlend) * (1.0 - math.exp(-shockRate * dt));
+    if (_shockBlend < 0.005 && !isShockMood) {
+      _shockBlend = 0.0;
+    }
+    if (_shockBlend > 0.0) {
+      _shockPopT = (_shockPopT + dt * 1.25).clamp(0.0, 1.0);
+      _shockClock += dt;
+    }
+  }
+
+  void _handleStretchStart(LongPressStartDetails details) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _isDragging = false;
+      _isStretching = true;
+    });
+    _grabSquish = 1.0;
+    _stretchTarget = Offset.zero;
+    _peakStretchRatio = 0.0;
+    _crossedHighTensionHaptic = false;
+  }
+
+  void _handleStretchUpdate(LongPressMoveUpdateDetails details) {
+    if (!_isStretching) {
+      return;
+    }
+    final pigRadius = math.max(widget.size * 0.34, 48.0);
+    final raw = details.offsetFromOrigin;
+    final rawDist = raw.distance;
+    const maxNormalizedPull = 1.28;
+    final normDist = rawDist > 0
+        ? maxNormalizedPull * _tanh(rawDist / (pigRadius * 1.05))
+        : 0.0;
+    _stretchTarget = rawDist > 0
+        ? Offset(raw.dx / rawDist * normDist, raw.dy / rawDist * normDist)
+        : Offset.zero;
+
+    final ratio = (normDist / maxNormalizedPull).clamp(0.0, 1.0);
+    if (ratio > _peakStretchRatio) {
+      _peakStretchRatio = ratio;
+    }
+    if (ratio > 0.68 && !_crossedHighTensionHaptic) {
+      _crossedHighTensionHaptic = true;
+      HapticFeedback.selectionClick();
+    } else if (ratio < 0.45) {
+      _crossedHighTensionHaptic = false;
+    }
+  }
+
+  void _handleStretchEnd(LongPressEndDetails details) {
+    final pigRadius = math.max(widget.size * 0.34, 48.0);
+    final releaseVel = details.velocity.pixelsPerSecond;
+    final vxAdd = (releaseVel.dx / pigRadius).clamp(-5.0, 5.0) * 0.25;
+    final vyAdd = (releaseVel.dy / pigRadius).clamp(-5.0, 5.0) * 0.25;
+    _finishStretch(extraVelocity: Offset(vxAdd, vyAdd));
+  }
+
+  void _handleStretchCancel() {
+    if (_isStretching) {
+      _finishStretch(extraVelocity: Offset.zero);
+    }
+  }
+
+  void _finishStretch({required Offset extraVelocity}) {
+    final peak = _peakStretchRatio;
+    // Inject strong snap-back recoil impulse so release always feels elastic and bouncy
+    _stretchVelocity = Offset(
+      _stretchVelocity.dx + extraVelocity.dx - _stretchOffset.dx * 4.2,
+      _stretchVelocity.dy + extraVelocity.dy - _stretchOffset.dy * 4.2,
+    );
+    _stretchTarget = Offset.zero;
+
+    if (peak > 0.45) {
+      HapticFeedback.heavyImpact();
+      _stretchBurstT = 0.0;
+    } else if (peak > 0.14) {
+      HapticFeedback.lightImpact();
+      _stretchBurstT = 0.0;
+    }
+
+    setState(() {
+      _isStretching = false;
+    });
+
+    widget.onStretchReleased?.call(peak);
   }
 
   void _triggerCelebration(MoneyItem? item) {
+    final value = item?.value ?? 0;
     final isGreen = item != null && (item.isBanknote || item.isCashCheck);
-    _lastPopAmount = item?.value ?? 0;
+    _lastPopAmount = value;
     _lastPopIsGreenMoney = isGreen;
-    _spawnParticles(
-      count: isGreen ? 22 : 14,
-      includeGreen: isGreen,
-      includeGold: true,
-    );
+
+    if (value >= 1000) {
+      _spawnParticles(
+        count: 30,
+        includeGreen: true,
+        includeGold: true,
+        heartBias: 0.12,
+        includeDollars: true,
+      );
+    } else if (value >= 500) {
+      _spawnParticles(
+        count: 28,
+        includeGreen: false,
+        includeGold: true,
+        heartBias: 0.72,
+      );
+    } else {
+      _spawnParticles(
+        count: isGreen ? 22 : 14,
+        includeGreen: isGreen,
+        includeGold: true,
+      );
+    }
     _celebrateController.forward(from: 0.0);
   }
 
@@ -135,20 +392,27 @@ class _PiggyBank3DState extends State<PiggyBank3D>
     required int count,
     required bool includeGreen,
     required bool includeGold,
+    double heartBias = 0.44,
+    bool includeDollars = false,
   }) {
     _particles.clear();
     for (var i = 0; i < count; i++) {
       final spreadAngle =
-          -math.pi / 2 + (_random.nextDouble() - 0.5) * math.pi * 1.15;
-      final speed = 0.58 + _random.nextDouble() * 0.65;
+          -math.pi / 2 + (_random.nextDouble() - 0.5) * math.pi * 1.25;
+      final speed = 0.58 + _random.nextDouble() * 0.72;
       final roll = _random.nextDouble();
       final _ParticleKind kind;
       final Color color;
-      if (roll < 0.44) {
+      if (includeDollars && roll < 0.42) {
+        kind = _ParticleKind.dollar;
+        color = i.isEven
+            ? PocketPigColors.moneyGreen
+            : PocketPigColors.coinYellow;
+      } else if (roll < heartBias) {
         kind = _ParticleKind.heart;
         color = i.isEven
             ? PocketPigColors.pinkPrimary
-            : PocketPigColors.pinkBright;
+            : const Color(0xFFFF4586);
       } else if (roll < 0.78 && includeGold) {
         kind = _ParticleKind.sparkle;
         color = PocketPigColors.coinYellow;
@@ -164,8 +428,8 @@ class _PiggyBank3DState extends State<PiggyBank3D>
         _CelebrationParticle(
           angle: spreadAngle,
           speed: speed,
-          size: 7.0 + _random.nextDouble() * 8.0,
-          spin: (_random.nextDouble() - 0.5) * 4.0,
+          size: 7.0 + _random.nextDouble() * 8.5,
+          spin: (_random.nextDouble() - 0.5) * 4.2,
           kind: kind,
           color: color,
         ),
@@ -176,7 +440,7 @@ class _PiggyBank3DState extends State<PiggyBank3D>
   @override
   void dispose() {
     _idleController
-      ..removeListener(_stepOrientation)
+      ..removeListener(_stepPhysics)
       ..dispose();
     _celebrateController.dispose();
     _petController.dispose();
@@ -194,7 +458,8 @@ class _PiggyBank3DState extends State<PiggyBank3D>
 
     return Semantics(
       button: true,
-      label: 'กระปุกหมู 3D แตะเพื่อให้หมูดีใจ หรือลากเพื่อหมุนดู',
+      label:
+          'กระปุกหมู 3D แตะเพื่อให้หมูดีใจ ลากเพื่อหมุนดู หรือกดค้างแล้วดึงเพื่อยืดตัวน้องหมู',
       child: SizedBox(
         width: stageSize,
         height: stageSize * 0.96,
@@ -223,32 +488,57 @@ class _PiggyBank3DState extends State<PiggyBank3D>
               ),
             ),
 
-            // Interactive 3D piggy canvas (hover, tap, drag-to-rotate)
+            // Interactive 3D piggy canvas (tap to pet, drag to rotate, long-press & pull to rubber-stretch)
             MouseRegion(
-              cursor: _isDragging
+              cursor: (_isDragging || _isStretching)
                   ? SystemMouseCursors.grabbing
                   : SystemMouseCursors.click,
               onEnter: (_) => setState(() => _isHovered = true),
               onExit: (_) => setState(() => _isHovered = false),
-              child: GestureDetector(
+              child: RawGestureDetector(
                 behavior: HitTestBehavior.translucent,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  widget.onTapPig();
+                gestures: <Type, GestureRecognizerFactory>{
+                  TapGestureRecognizer:
+                      GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+                    TapGestureRecognizer.new,
+                    (TapGestureRecognizer instance) {
+                      instance.onTap = () {
+                        HapticFeedback.selectionClick();
+                        widget.onTapPig();
+                      };
+                    },
+                  ),
+                  LongPressGestureRecognizer:
+                      GestureRecognizerFactoryWithHandlers<
+                        LongPressGestureRecognizer
+                      >(
+                    () => LongPressGestureRecognizer(
+                      duration: const Duration(milliseconds: 300),
+                    ),
+                    (LongPressGestureRecognizer instance) {
+                      instance
+                        ..onLongPressStart = _handleStretchStart
+                        ..onLongPressMoveUpdate = _handleStretchUpdate
+                        ..onLongPressEnd = _handleStretchEnd
+                        ..onLongPressCancel = _handleStretchCancel;
+                    },
+                  ),
+                  PanGestureRecognizer:
+                      GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
+                    PanGestureRecognizer.new,
+                    (PanGestureRecognizer instance) {
+                      instance.onStart = (_) => setState(() => _isDragging = true);
+                      instance.onUpdate = (DragUpdateDetails details) {
+                        _dragYaw = (_dragYaw + details.delta.dx * 0.0085)
+                            .clamp(-0.55, 0.55);
+                        _dragPitch = (_dragPitch - details.delta.dy * 0.0065)
+                            .clamp(-0.34, 0.34);
+                      };
+                      instance.onEnd = (_) => setState(() => _isDragging = false);
+                      instance.onCancel = () => setState(() => _isDragging = false);
+                    },
+                  ),
                 },
-                onPanStart: (_) => setState(() => _isDragging = true),
-                onPanUpdate: (DragUpdateDetails details) {
-                  _dragYaw = (_dragYaw + details.delta.dx * 0.0085).clamp(
-                    -0.55,
-                    0.55,
-                  );
-                  _dragPitch = (_dragPitch - details.delta.dy * 0.0065).clamp(
-                    -0.34,
-                    0.34,
-                  );
-                },
-                onPanEnd: (_) => setState(() => _isDragging = false),
-                onPanCancel: () => setState(() => _isDragging = false),
                 child: AnimatedBuilder(
                   animation: Listenable.merge(<Listenable>[
                     _idleController,
@@ -277,6 +567,17 @@ class _PiggyBank3DState extends State<PiggyBank3D>
                         slotGlowColor: _lastPopIsGreenMoney
                             ? PocketPigColors.moneyGreen
                             : PocketPigColors.coinYellow,
+                        heartBlend: _heartBlend,
+                        heartPopT: _heartPopT,
+                        heartBeatClock: _heartBeatClock,
+                        shockBlend: _shockBlend,
+                        shockPopT: _shockPopT,
+                        shockClock: _shockClock,
+                        isStretching: _isStretching,
+                        stretchOffset: _stretchOffset,
+                        grabSquish: _grabSquish,
+                        stretchFaceBlend: _stretchFaceBlend,
+                        stretchBurstT: _stretchBurstT,
                       ),
                     );
                   },
@@ -612,7 +913,7 @@ class _PigSkinPalette {
   }
 }
 
-enum _ParticleKind { heart, sparkle, dot }
+enum _ParticleKind { heart, sparkle, dot, dollar }
 
 class _CelebrationParticle {
   const _CelebrationParticle({
@@ -654,6 +955,17 @@ class _PiggyBank3DPainter extends CustomPainter {
     required this.particles,
     required this.showSlotGlow,
     required this.slotGlowColor,
+    required this.heartBlend,
+    required this.heartPopT,
+    required this.heartBeatClock,
+    required this.shockBlend,
+    required this.shockPopT,
+    required this.shockClock,
+    required this.isStretching,
+    required this.stretchOffset,
+    required this.grabSquish,
+    required this.stretchFaceBlend,
+    required this.stretchBurstT,
   });
 
   final double idlePhase;
@@ -668,6 +980,17 @@ class _PiggyBank3DPainter extends CustomPainter {
   final List<_CelebrationParticle> particles;
   final bool showSlotGlow;
   final Color slotGlowColor;
+  final double heartBlend;
+  final double heartPopT;
+  final double heartBeatClock;
+  final double shockBlend;
+  final double shockPopT;
+  final double shockClock;
+  final bool isStretching;
+  final Offset stretchOffset;
+  final double grabSquish;
+  final double stretchFaceBlend;
+  final double stretchBurstT;
 
   _ProjectedPoint _project({
     required double x,
@@ -697,37 +1020,104 @@ class _PiggyBank3DPainter extends CustomPainter {
     );
   }
 
+  /// Elastic cartoon overshoot curve: shoots past 1.0 (~1.30) and settles smoothly.
+  double _cartoonPopCurve(double t) {
+    final clamped = t.clamp(0.0, 1.0);
+    if (clamped <= 0.0) return 0.0;
+    if (clamped >= 1.0) return 1.0;
+    return 1.0 - math.exp(-7.2 * clamped) * math.cos(clamped * math.pi * 3.2);
+  }
+
+  /// Double-beat "doki-doki" heartbeat pulse in [0.0, 1.0].
+  double _heartbeatPulse(double seconds) {
+    final cycle = (seconds * 1.35) % 1.0;
+    final beat1 = math.exp(-math.pow((cycle - 0.16) / 0.075, 2));
+    final beat2 = 0.72 * math.exp(-math.pow((cycle - 0.34) / 0.08, 2));
+    return (beat1 + beat2).clamp(0.0, 1.0);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final palette = _PigSkinPalette.of(customization.skin);
     final breathWave = math.sin(idlePhase * math.pi * 2);
-    final isJoyful = mood == PigMood.happy || mood == PigMood.ecstatic;
+    final isJoyful =
+        mood == PigMood.happy ||
+        mood == PigMood.ecstatic ||
+        mood == PigMood.heartEyes;
     final isCurious = mood == PigMood.curious;
+    final heartbeat = heartBlend > 0.01 ? _heartbeatPulse(heartBeatClock) : 0.0;
+    final shockPop = shockBlend > 0.01 ? _cartoonPopCurve(shockPopT) : 0.0;
 
     double jumpY = 0.0;
     double scaleX = 1.0 + breathWave * 0.014;
     double scaleY = 1.0 - breathWave * 0.014;
     double wiggleAngle = 0.0;
+    double shockTremorX = 0.0;
 
     if (celebrateT > 0 && celebrateT < 1.0) {
-      if (celebrateT < 0.16) {
-        final u = Curves.easeOut.transform(celebrateT / 0.16);
-        scaleX += 0.10 * u;
-        scaleY -= 0.10 * u;
-        jumpY = 6.0 * u;
-      } else if (celebrateT < 0.56) {
-        final u = (celebrateT - 0.16) / 0.40;
-        final arc = math.sin(u * math.pi);
-        jumpY = -26.0 * arc;
-        scaleX -= 0.06 * arc;
-        scaleY += 0.07 * arc;
-        wiggleAngle = math.sin(u * math.pi * 2.5) * 0.095 * arc;
+      if (shockBlend > 0.35) {
+        // Cartoon surreal ≥฿1,000 shock leap + huge balloon puff!
+        if (celebrateT < 0.14) {
+          final u = Curves.easeOut.transform(celebrateT / 0.14);
+          scaleX += 0.16 * u;
+          scaleY -= 0.14 * u;
+          jumpY = 8.0 * u;
+        } else if (celebrateT < 0.56) {
+          final u = (celebrateT - 0.14) / 0.42;
+          final arc = math.sin(u * math.pi);
+          jumpY = -34.0 * arc;
+          scaleX += 0.14 * arc;
+          scaleY += 0.15 * arc;
+          wiggleAngle = math.sin(u * math.pi * 4.5) * 0.08 * arc;
+        } else {
+          final u = (celebrateT - 0.56) / 0.44;
+          final damp = (1.0 - u) * math.sin(u * math.pi * 2.6);
+          scaleX += 0.09 * damp;
+          scaleY -= 0.08 * damp;
+          wiggleAngle = damp * 0.05;
+        }
+      } else if (heartBlend > 0.35) {
+        // Blissful lovestruck ฿500 swooning float + joyful body swell
+        if (celebrateT < 0.15) {
+          final u = Curves.easeOut.transform(celebrateT / 0.15);
+          scaleX += 0.12 * u;
+          scaleY -= 0.10 * u;
+          jumpY = 6.5 * u;
+        } else if (celebrateT < 0.62) {
+          final u = (celebrateT - 0.15) / 0.47;
+          final arc = math.sin(u * math.pi);
+          jumpY = -30.0 * arc;
+          scaleX += 0.05 * arc;
+          scaleY += 0.09 * arc;
+          wiggleAngle = math.sin(u * math.pi * 2.0) * 0.12 * arc;
+        } else {
+          final u = (celebrateT - 0.62) / 0.38;
+          final damp = (1.0 - u) * math.sin(u * math.pi * 2.0);
+          scaleX += 0.06 * damp;
+          scaleY -= 0.06 * damp;
+          wiggleAngle = damp * 0.045;
+        }
       } else {
-        final u = (celebrateT - 0.56) / 0.44;
-        final damp = (1.0 - u) * math.sin(u * math.pi * 2.2);
-        scaleX += 0.065 * damp;
-        scaleY -= 0.065 * damp;
-        wiggleAngle = damp * 0.04;
+        // Classic juicy coin/banknote bounce
+        if (celebrateT < 0.16) {
+          final u = Curves.easeOut.transform(celebrateT / 0.16);
+          scaleX += 0.10 * u;
+          scaleY -= 0.10 * u;
+          jumpY = 6.0 * u;
+        } else if (celebrateT < 0.56) {
+          final u = (celebrateT - 0.16) / 0.40;
+          final arc = math.sin(u * math.pi);
+          jumpY = -26.0 * arc;
+          scaleX -= 0.06 * arc;
+          scaleY += 0.07 * arc;
+          wiggleAngle = math.sin(u * math.pi * 2.5) * 0.095 * arc;
+        } else {
+          final u = (celebrateT - 0.56) / 0.44;
+          final damp = (1.0 - u) * math.sin(u * math.pi * 2.2);
+          scaleX += 0.065 * damp;
+          scaleY -= 0.065 * damp;
+          wiggleAngle = damp * 0.04;
+        }
       }
     } else if (petT > 0 && petT < 1.0) {
       final damp = (1.0 - petT) * math.sin(petT * math.pi * 3.0);
@@ -737,7 +1127,35 @@ class _PiggyBank3DPainter extends CustomPainter {
       jumpY = -8.0 * math.sin(petT * math.pi);
     }
 
-    if (isHovered && celebrateT == 0) {
+    // Continuous cartoon body physics while Heart-Eyes is active
+    if (heartBlend > 0.01) {
+      final swell = (0.032 + heartbeat * 0.052) * heartBlend;
+      scaleX += swell;
+      scaleY += swell * 0.88;
+      wiggleAngle += math.sin(heartBeatClock * 2.8) * 0.055 * heartBlend;
+      jumpY -= heartbeat * 5.0 * heartBlend;
+    }
+
+    // Continuous surreal balloon inflation & adrenaline shudder while Shocked-Rich is active
+    if (shockBlend > 0.01) {
+      final shockInflate = (0.095 + (shockPop - 1.0) * 0.24) * shockBlend;
+      scaleX += shockInflate;
+      scaleY += shockInflate * 0.94;
+      final tremorDecay = math.exp(-shockClock * 0.65);
+      shockTremorX =
+          math.sin(shockClock * 56.0) * 2.8 * tremorDecay * shockBlend;
+      wiggleAngle +=
+          math.sin(shockClock * 42.0) * 0.025 * tremorDecay * shockBlend;
+    }
+
+    // Tactile "squish-grab" feedback pulse right as long-press locks onto the pig
+    if (grabSquish > 0.01) {
+      final squishWave = math.sin(grabSquish * math.pi);
+      scaleX += 0.09 * squishWave;
+      scaleY -= 0.075 * squishWave;
+    }
+
+    if (isHovered && celebrateT == 0 && !isStretching) {
       scaleX += 0.018;
       scaleY += 0.018;
     }
@@ -746,15 +1164,28 @@ class _PiggyBank3DPainter extends CustomPainter {
     final radius = math.min(size.width, size.height) * 0.34 * chubbyBonus;
     final baseCenter = Offset(size.width * 0.5, size.height * 0.52);
 
-    // 1. Soft contact shadow on the pedestal floor
-    final shadowFactor = (1.0 + jumpY / 95.0).clamp(0.72, 1.08);
+    // Volume-preserving directional rubber stretch parameters
+    final stretchMag = stretchOffset.distance;
+    final stretchTheta =
+        stretchMag > 0.001 ? math.atan2(stretchOffset.dy, stretchOffset.dx) : 0.0;
+    final rubberElongate = 1.0 + stretchMag * 0.48;
+    final rubberPinch = 1.0 / math.pow(rubberElongate, 0.56);
+    final stretchShift = Offset(
+      stretchOffset.dx * radius * 0.38,
+      stretchOffset.dy * radius * 0.38,
+    );
+
+    // 1. Soft contact shadow on the pedestal floor (stretches & tracks rubber pull too!)
+    final liftRatio = (jumpY + stretchShift.dy) / 105.0;
+    final shadowFactor = (1.0 + liftRatio).clamp(0.66, 1.14);
+    final shadowStretchX = 1.0 + stretchOffset.dx.abs() * 0.26;
     final shadowCenter = Offset(
-      baseCenter.dx + yaw * radius * 0.18,
+      baseCenter.dx + yaw * radius * 0.18 + stretchShift.dx * 0.68,
       baseCenter.dy + radius * 0.87,
     );
     final shadowRect = Rect.fromCenter(
       center: shadowCenter,
-      width: radius * 1.65 * shadowFactor,
+      width: radius * 1.65 * shadowFactor * shadowStretchX * (1.0 + shockBlend * 0.10),
       height: radius * 0.38 * shadowFactor,
     );
     canvas.drawOval(
@@ -770,15 +1201,47 @@ class _PiggyBank3DPainter extends CustomPainter {
         ).createShader(shadowRect),
     );
 
-    final bodyOrigin = baseCenter.translate(0, jumpY);
+    final bodyOrigin = baseCenter.translate(shockTremorX, jumpY);
+
+    // Cartoon shock radial burst lines behind the piggy during initial ≥฿1,000 shock
+    if (shockBlend > 0.2 && shockPopT < 0.72) {
+      _paintShockActionLines(
+        canvas: canvas,
+        origin: bodyOrigin + stretchShift,
+        radius: radius,
+        t: shockPopT / 0.72,
+        alpha: shockBlend,
+      );
+    }
+
+    // Playful elastic snap-back comic shockwave ring on rubber release
+    if (stretchBurstT < 1.0) {
+      _paintStretchSnapRings(
+        canvas: canvas,
+        origin: bodyOrigin,
+        radius: radius,
+        t: stretchBurstT,
+      );
+    }
+
     canvas.save();
-    canvas.translate(bodyOrigin.dx, bodyOrigin.dy);
+    // Apply rubber translation + directional volume-preserving stretch transform
+    canvas.translate(
+      bodyOrigin.dx + stretchShift.dx,
+      bodyOrigin.dy + stretchShift.dy,
+    );
+    if (stretchMag > 0.002) {
+      canvas.rotate(stretchTheta);
+      canvas.scale(rubberElongate, rubberPinch);
+      canvas.rotate(-stretchTheta);
+    }
     canvas.rotate(wiggleAngle);
     canvas.scale(scaleX, scaleY);
     canvas.translate(-bodyOrigin.dx, -bodyOrigin.dy);
 
     final effYaw = yaw;
-    final effPitch = pitch + (isCurious ? -0.09 : 0.0);
+    final effPitch =
+        pitch + (isCurious ? -0.09 : 0.0) - shockBlend * 0.08;
 
     // 2. Curly 3D Tail
     _paintCurlyTail(
@@ -789,6 +1252,13 @@ class _PiggyBank3DPainter extends CustomPainter {
       yawAngle: effYaw,
       pitchAngle: effPitch,
       isJoyful: isJoyful,
+      shockBlend: shockBlend,
+    );
+
+    // Feet resist slightly opposite to rubber pull so the pig feels anchored to the pedestal!
+    final legAnchorPull = Offset(
+      (-stretchOffset.dx * 0.18).clamp(-0.22, 0.22),
+      (-stretchOffset.dy * 0.20).clamp(-0.22, 0.18),
     );
 
     // 3. Back pair of legs
@@ -797,7 +1267,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       palette: palette,
       origin: bodyOrigin,
       radius: radius,
-      pos: const Offset(-0.42, 0.63),
+      pos: Offset(-0.42 + legAnchorPull.dx, 0.63 + legAnchorPull.dy),
       zPos: -0.34,
       yawAngle: effYaw,
       pitchAngle: effPitch,
@@ -809,7 +1279,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       palette: palette,
       origin: bodyOrigin,
       radius: radius,
-      pos: const Offset(0.42, 0.63),
+      pos: Offset(0.42 + legAnchorPull.dx, 0.63 + legAnchorPull.dy),
       zPos: -0.34,
       yawAngle: effYaw,
       pitchAngle: effPitch,
@@ -817,10 +1287,18 @@ class _PiggyBank3DPainter extends CustomPainter {
       kickOffset: jumpY < -4 ? -0.06 : 0.0,
     );
 
-    // 4. Rounded 3D Floppy Ears
-    final earFlap = isJoyful
+    // 4. Rounded 3D Floppy Ears (shoot straight up & quiver in shock; flutter with heart-eyes; bend with rubber pull!)
+    final baseEarFlap = isJoyful
         ? math.sin(idlePhase * math.pi * 12) * 0.14 + 0.10
         : (isCurious ? 0.08 : math.sin(idlePhase * math.pi * 2) * 0.03);
+    final heartEarLift =
+        heartBlend * (0.14 + heartbeat * 0.16);
+    final shockEarShootUp =
+        shockBlend * (-0.54 + math.sin(shockClock * 46.0) * 0.08);
+    final stretchEarDrag = (-stretchOffset.dy * 0.26).clamp(-0.35, 0.35);
+    final earFlap =
+        baseEarFlap + heartEarLift + shockEarShootUp + stretchEarDrag;
+
     _paintEar(
       canvas: canvas,
       palette: palette,
@@ -829,7 +1307,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       isLeft: true,
       yawAngle: effYaw,
       pitchAngle: effPitch,
-      flap: earFlap,
+      flap: earFlap - stretchOffset.dx * 0.14,
     );
     _paintEar(
       canvas: canvas,
@@ -839,7 +1317,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       isLeft: false,
       yawAngle: effYaw,
       pitchAngle: effPitch,
-      flap: earFlap,
+      flap: earFlap + stretchOffset.dx * 0.14,
     );
 
     // 5. Front pair of legs
@@ -848,7 +1326,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       palette: palette,
       origin: bodyOrigin,
       radius: radius,
-      pos: const Offset(-0.36, 0.67),
+      pos: Offset(-0.36 + legAnchorPull.dx, 0.67 + legAnchorPull.dy),
       zPos: 0.28,
       yawAngle: effYaw,
       pitchAngle: effPitch,
@@ -860,7 +1338,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       palette: palette,
       origin: bodyOrigin,
       radius: radius,
-      pos: const Offset(0.36, 0.67),
+      pos: Offset(0.36 + legAnchorPull.dx, 0.67 + legAnchorPull.dy),
       zPos: 0.28,
       yawAngle: effYaw,
       pitchAngle: effPitch,
@@ -868,7 +1346,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       kickOffset: jumpY < -4 ? -0.08 : 0.0,
     );
 
-    // 6. Plump 3D Ceramic / Metallic Piggy Body
+    // 6. Plump 3D Ceramic / Metallic Piggy Body (with subtle organic rubber bulge & inflation contour)
     _paintBody(
       canvas: canvas,
       palette: palette,
@@ -910,21 +1388,29 @@ class _PiggyBank3DPainter extends CustomPainter {
       yawAngle: effYaw,
       pitchAngle: effPitch,
       isJoyful: isJoyful,
+      heartbeat: heartbeat,
     );
 
-    // 10. Expressive Eyes
-    _paintEyes(
-      canvas: canvas,
-      palette: palette,
-      origin: bodyOrigin,
-      radius: radius,
-      yawAngle: effYaw,
-      pitchAngle: effPitch,
-      isJoyful: isJoyful,
-      isCurious: isCurious,
-    );
+    // 10–13. True 3D Z-ordered Eyes, Mouth, Snout & Eyewear:
+    // - Normally, eyes sit behind the protruding snout and eyewear.
+    // - During ฿500 3D heart-eyes or ≥฿1,000 bulging 3D "$" eyes, eyewear reacts
+    //   cartoon-style and the popping 3D eyes render proudly in front!
+    final hasPoppingSpecialEyes = shockBlend > 0.12 || heartBlend > 0.12;
+    if (!hasPoppingSpecialEyes) {
+      _paintEyes(
+        canvas: canvas,
+        palette: palette,
+        origin: bodyOrigin,
+        radius: radius,
+        yawAngle: effYaw,
+        pitchAngle: effPitch,
+        isJoyful: isJoyful,
+        isCurious: isCurious,
+        heartbeat: heartbeat,
+        shockPop: shockPop,
+      );
+    }
 
-    // 11. Friendly Mouth
     _paintMouth(
       canvas: canvas,
       palette: palette,
@@ -936,7 +1422,6 @@ class _PiggyBank3DPainter extends CustomPainter {
       isCurious: isCurious,
     );
 
-    // 12. Protruding 3D Snout
     _paintSnout(
       canvas: canvas,
       palette: palette,
@@ -946,7 +1431,6 @@ class _PiggyBank3DPainter extends CustomPainter {
       pitchAngle: effPitch,
     );
 
-    // 13. 3D Eyewear Accessory resting cleanly across the eyes & snout bridge
     if (customization.eyewear != PigEyewear.none) {
       _paintEyewear(
         canvas: canvas,
@@ -958,27 +1442,189 @@ class _PiggyBank3DPainter extends CustomPainter {
       );
     }
 
+    if (hasPoppingSpecialEyes) {
+      _paintEyes(
+        canvas: canvas,
+        palette: palette,
+        origin: bodyOrigin,
+        radius: radius,
+        yawAngle: effYaw,
+        pitchAngle: effPitch,
+        isJoyful: isJoyful,
+        isCurious: isCurious,
+        heartbeat: heartbeat,
+        shockPop: shockPop,
+      );
+    }
+
+    // Cartoon stretch strain marks near the pull edge when pulled far
+    if (isStretching && stretchMag > 0.45) {
+      _paintStretchTensionMarks(
+        canvas: canvas,
+        origin: bodyOrigin,
+        radius: radius,
+        stretchAngle: stretchTheta,
+        intensity: ((stretchMag - 0.45) / 0.80).clamp(0.0, 1.0),
+      );
+    }
+
     canvas.restore();
 
-    // 14. Subtle ambient metallic sheen sparkles for Silver & Gold piggy skins
+    // 14. Ambient floating glossy mini-hearts aura while Heart-Eyes is active
+    if (heartBlend > 0.15) {
+      _paintFloatingLoveAura(
+        canvas: canvas,
+        origin: bodyOrigin + stretchShift,
+        radius: radius,
+        clock: heartBeatClock,
+        alpha: heartBlend,
+      );
+    }
+
+    // 15. Subtle ambient metallic sheen sparkles for Silver & Gold piggy skins
     if (palette.metallicSparkle != null) {
       _paintMetallicAmbientGlints(
         canvas: canvas,
-        origin: bodyOrigin,
+        origin: bodyOrigin + stretchShift,
         radius: radius,
         sparkleColor: palette.metallicSparkle!,
       );
     }
 
-    // 15. Celebration Hearts, Sparkles & Confetti Burst
+    // 16. Celebration Hearts, Dollars, Sparkles & Confetti Burst
     final particleT = celebrateT > 0 ? celebrateT : petT;
     if (particleT > 0 && particleT < 1.0 && particles.isNotEmpty) {
       _paintParticles(
         canvas: canvas,
-        origin: baseCenter.translate(0, -radius * 0.55),
+        origin: baseCenter.translate(0, -radius * 0.55) + stretchShift * 0.6,
         radius: radius,
         t: particleT,
       );
+    }
+  }
+
+  void _paintShockActionLines({
+    required Canvas canvas,
+    required Offset origin,
+    required double radius,
+    required double t,
+    required double alpha,
+  }) {
+    final eased = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
+    final fade = (1.0 - eased) * alpha;
+    if (fade <= 0.02) return;
+
+    const rayCount = 12;
+    for (var i = 0; i < rayCount; i++) {
+      final angle = (i * math.pi * 2.0 / rayCount) + 0.18;
+      final inner = radius * (1.08 + eased * 0.28);
+      final outer = radius * (1.28 + eased * 0.56 + (i.isEven ? 0.10 : 0.0));
+      final p1 = Offset(
+        origin.dx + math.cos(angle) * inner,
+        origin.dy + math.sin(angle) * inner,
+      );
+      final p2 = Offset(
+        origin.dx + math.cos(angle) * outer,
+        origin.dy + math.sin(angle) * outer,
+      );
+      canvas.drawLine(
+        p1,
+        p2,
+        Paint()
+          ..strokeWidth = (i.isEven ? 3.8 : 2.5) * (1.0 - eased * 0.45)
+          ..strokeCap = StrokeCap.round
+          ..color = (i.isEven
+                  ? PocketPigColors.coinYellow
+                  : PocketPigColors.moneyGreen)
+              .withValues(alpha: fade * 0.78),
+      );
+    }
+  }
+
+  void _paintStretchSnapRings({
+    required Canvas canvas,
+    required Offset origin,
+    required double radius,
+    required double t,
+  }) {
+    final eased = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
+    final fade = (1.0 - eased).clamp(0.0, 1.0);
+    if (fade <= 0.02) return;
+
+    canvas.drawCircle(
+      origin,
+      radius * (0.98 + eased * 0.42),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.2 * fade
+        ..color = PocketPigColors.pinkBright.withValues(alpha: fade * 0.48),
+    );
+  }
+
+  void _paintStretchTensionMarks({
+    required Canvas canvas,
+    required Offset origin,
+    required double radius,
+    required double stretchAngle,
+    required double intensity,
+  }) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white.withValues(alpha: 0.78 * intensity);
+
+    for (final offsetAngle in const <double>[-0.26, 0.0, 0.26]) {
+      final a = stretchAngle + offsetAngle;
+      final r1 = radius * 1.08;
+      final r2 = radius * (1.20 + intensity * 0.10);
+      canvas.drawLine(
+        Offset(origin.dx + math.cos(a) * r1, origin.dy + math.sin(a) * r1),
+        Offset(origin.dx + math.cos(a) * r2, origin.dy + math.sin(a) * r2),
+        paint,
+      );
+    }
+  }
+
+  void _paintFloatingLoveAura({
+    required Canvas canvas,
+    required Offset origin,
+    required double radius,
+    required double clock,
+    required double alpha,
+  }) {
+    const slots = <double>[-1.12, -0.78, -0.35, 0.42, 0.82, 1.14];
+    for (var i = 0; i < slots.length; i++) {
+      final localT = ((clock * 0.62) + i * 0.19) % 1.0;
+      final fade = (localT < 0.2
+              ? localT / 0.2
+              : (1.0 - (localT - 0.2) / 0.8))
+          .clamp(0.0, 1.0);
+      final x =
+          origin.dx +
+          slots[i] * radius +
+          math.sin(localT * math.pi * 2.2 + i) * radius * 0.09;
+      final y = origin.dy - radius * (0.35 + localT * 0.88);
+      final heartS = radius * (0.11 + (i % 3) * 0.025) * (0.75 + fade * 0.35);
+
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(math.sin(localT * math.pi * 2.0 + i) * 0.22);
+      final color = i.isEven
+          ? const Color(0xFFFF4D8E)
+          : PocketPigColors.pinkPrimary;
+      _drawHeart(
+        canvas,
+        heartS,
+        Paint()..color = color.withValues(alpha: fade * alpha * 0.82),
+      );
+      // Tiny glossy specular dot on each floating aura heart
+      canvas.drawCircle(
+        Offset(-heartS * 0.16, -heartS * 0.12),
+        heartS * 0.09,
+        Paint()..color = Colors.white.withValues(alpha: fade * alpha * 0.70),
+      );
+      canvas.restore();
     }
   }
 
@@ -990,9 +1636,10 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double yawAngle,
     required double pitchAngle,
     required bool isJoyful,
+    required double shockBlend,
   }) {
-    final wagSpeed = isJoyful ? 14.0 : 4.0;
-    final wagAmp = isJoyful ? 0.18 : 0.06;
+    final wagSpeed = shockBlend > 0.3 ? 34.0 : (isJoyful ? 14.0 : 4.0);
+    final wagAmp = shockBlend > 0.3 ? 0.24 : (isJoyful ? 0.18 : 0.06);
     final wag = math.sin(idlePhase * math.pi * wagSpeed) * wagAmp;
 
     final base = _project(
@@ -1108,7 +1755,7 @@ class _PiggyBank3DPainter extends CustomPainter {
     final sign = isLeft ? -1.0 : 1.0;
     final anchor = _project(
       x: sign * 0.62,
-      y: -0.58,
+      y: -0.58 - shockBlend * 0.06,
       z: 0.12,
       yawAngle: yawAngle,
       pitchAngle: pitchAngle,
@@ -1190,42 +1837,46 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double yawAngle,
     required double pitchAngle,
   }) {
-    final w = radius * 2.12;
-    final h = radius * 1.84;
+    // Organic cartoon cheek-puff when shocked + subtle directional silicone bulge when stretched
+    final puffBonus = 1.0 + shockBlend * 0.055;
+    final w = radius * 2.12 * puffBonus;
+    final h = radius * 1.84 * (1.0 + shockBlend * 0.035);
+    final bulgeX = (stretchOffset.dx * radius * 0.12).clamp(-radius * 0.16, radius * 0.16);
+    final bulgeY = (stretchOffset.dy * radius * 0.12).clamp(-radius * 0.16, radius * 0.16);
 
     final bodyPath = Path()
-      ..moveTo(origin.dx, origin.dy - h * 0.50)
+      ..moveTo(origin.dx + bulgeX * 0.35, origin.dy - h * 0.50 + math.min(0.0, bulgeY))
       ..cubicTo(
-        origin.dx + w * 0.44,
-        origin.dy - h * 0.50,
-        origin.dx + w * 0.54,
-        origin.dy - h * 0.08,
-        origin.dx + w * 0.50,
-        origin.dy + h * 0.20,
+        origin.dx + w * 0.44 + math.max(0.0, bulgeX),
+        origin.dy - h * 0.50 + math.min(0.0, bulgeY) * 0.7,
+        origin.dx + w * 0.54 + math.max(0.0, bulgeX),
+        origin.dy - h * 0.08 + bulgeY * 0.4,
+        origin.dx + w * 0.50 + math.max(0.0, bulgeX) * 0.8,
+        origin.dy + h * 0.20 + math.max(0.0, bulgeY) * 0.5,
       )
       ..cubicTo(
-        origin.dx + w * 0.46,
-        origin.dy + h * 0.46,
+        origin.dx + w * 0.46 + math.max(0.0, bulgeX) * 0.4,
+        origin.dy + h * 0.46 + math.max(0.0, bulgeY),
         origin.dx + w * 0.22,
-        origin.dy + h * 0.52,
-        origin.dx,
-        origin.dy + h * 0.52,
+        origin.dy + h * 0.52 + math.max(0.0, bulgeY),
+        origin.dx + bulgeX * 0.35,
+        origin.dy + h * 0.52 + math.max(0.0, bulgeY),
       )
       ..cubicTo(
         origin.dx - w * 0.22,
-        origin.dy + h * 0.52,
-        origin.dx - w * 0.46,
-        origin.dy + h * 0.46,
-        origin.dx - w * 0.50,
-        origin.dy + h * 0.20,
+        origin.dy + h * 0.52 + math.max(0.0, bulgeY),
+        origin.dx - w * 0.46 + math.min(0.0, bulgeX) * 0.4,
+        origin.dy + h * 0.46 + math.max(0.0, bulgeY),
+        origin.dx - w * 0.50 + math.min(0.0, bulgeX) * 0.8,
+        origin.dy + h * 0.20 + math.max(0.0, bulgeY) * 0.5,
       )
       ..cubicTo(
-        origin.dx - w * 0.54,
-        origin.dy - h * 0.08,
-        origin.dx - w * 0.44,
-        origin.dy - h * 0.50,
-        origin.dx,
-        origin.dy - h * 0.50,
+        origin.dx - w * 0.54 + math.min(0.0, bulgeX),
+        origin.dy - h * 0.08 + bulgeY * 0.4,
+        origin.dx - w * 0.44 + math.min(0.0, bulgeX),
+        origin.dy - h * 0.50 + math.min(0.0, bulgeY) * 0.7,
+        origin.dx + bulgeX * 0.35,
+        origin.dy - h * 0.50 + math.min(0.0, bulgeY),
       )
       ..close();
 
@@ -1408,13 +2059,15 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double pitchAngle,
     required double earFlap,
   }) {
+    // Accessories bounce slightly upward in cartoon shock!
+    final shockHop = -shockBlend * 0.08;
     switch (headwear) {
       case PigHeadwear.none:
         return;
       case PigHeadwear.flower:
         final p = _project(
           x: -0.46,
-          y: -0.58,
+          y: -0.58 + shockHop,
           z: 0.38,
           yawAngle: yawAngle,
           pitchAngle: pitchAngle,
@@ -1426,7 +2079,6 @@ class _PiggyBank3DPainter extends CustomPainter {
         canvas.translate(p.offset.dx, p.offset.dy);
         canvas.rotate(-0.26 - earFlap * 0.45);
 
-        // Two tiny mint green leaves tucked behind the blossom
         for (final angle in const <double>[-0.8, 0.95]) {
           canvas.save();
           canvas.rotate(angle);
@@ -1441,14 +2093,12 @@ class _PiggyBank3DPainter extends CustomPainter {
           canvas.restore();
         }
 
-        // Soft cast shadow behind petals
         canvas.drawCircle(
           const Offset(0, 2.5),
           s * 0.95,
           Paint()..color = const Color(0x227D244D),
         );
 
-        // 5 plump rounded pastel-white & sakura petals
         for (var i = 0; i < 5; i++) {
           final theta = (i * math.pi * 2 / 5) - math.pi / 2;
           final petalCenter = Offset(
@@ -1470,7 +2120,6 @@ class _PiggyBank3DPainter extends CustomPainter {
           );
         }
 
-        // Warm glossy honey-yellow flower center
         final centerRect = Rect.fromCircle(
           center: Offset.zero,
           radius: s * 0.42,
@@ -1494,7 +2143,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       case PigHeadwear.ribbon:
         final p = _project(
           x: 0.46,
-          y: -0.58,
+          y: -0.58 + shockHop,
           z: 0.38,
           yawAngle: yawAngle,
           pitchAngle: pitchAngle,
@@ -1506,7 +2155,6 @@ class _PiggyBank3DPainter extends CustomPainter {
         canvas.translate(p.offset.dx, p.offset.dy);
         canvas.rotate(0.32 + earFlap * 0.45);
 
-        // Trailing ribbon tails
         for (final sign in const <double>[-1.0, 1.0]) {
           final tail = Path()
             ..moveTo(0, s * 0.1)
@@ -1521,7 +2169,6 @@ class _PiggyBank3DPainter extends CustomPainter {
           canvas.drawPath(tail, Paint()..color = const Color(0xFFD63E7D));
         }
 
-        // Left & right plump glossy bow loops
         for (final sign in const <double>[-1.0, 1.0]) {
           final loopPath = Path()
             ..moveTo(0, 0)
@@ -1560,7 +2207,6 @@ class _PiggyBank3DPainter extends CustomPainter {
           );
         }
 
-        // Center bow knot
         canvas.drawOval(
           Rect.fromCenter(
             center: Offset(0, s * 0.05),
@@ -1577,10 +2223,9 @@ class _PiggyBank3DPainter extends CustomPainter {
         canvas.restore();
 
       case PigHeadwear.crown:
-        // Perched gracefully slightly to the left of the center coin slot
         final p = _project(
           x: -0.36,
-          y: -0.74,
+          y: -0.74 + shockHop * 1.3,
           z: 0.30,
           yawAngle: yawAngle,
           pitchAngle: pitchAngle,
@@ -1590,7 +2235,7 @@ class _PiggyBank3DPainter extends CustomPainter {
         final s = radius * 0.25 * p.scale;
         canvas.save();
         canvas.translate(p.offset.dx, p.offset.dy);
-        canvas.rotate(-0.26 - yawAngle * 0.12);
+        canvas.rotate(-0.26 - yawAngle * 0.12 - shockBlend * 0.16);
 
         final crownPath = Path()
           ..moveTo(-s * 0.92, s * 0.42)
@@ -1629,7 +2274,6 @@ class _PiggyBank3DPainter extends CustomPainter {
             ..color = Colors.white.withValues(alpha: 0.65),
         );
 
-        // Cute pearl balls on crown tips
         for (final tip in <Offset>[
           Offset(-s * 1.08, -s * 0.50),
           Offset(0, -s * 0.78),
@@ -1647,7 +2291,6 @@ class _PiggyBank3DPainter extends CustomPainter {
           );
         }
 
-        // Tiny rosy gem in center of crown band
         canvas.drawCircle(
           Offset(0, s * 0.18),
           s * 0.18,
@@ -1670,9 +2313,18 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double yawAngle,
     required double pitchAngle,
   }) {
+    // Surreal cartoon eyewear reactions:
+    // - In shockedRich: glasses pop UP onto the forehead & tilt in disbelief!
+    // - In heartEyes (sunglasses): slide slightly down so piggy peeks over shades with heart eyes!
+    final yOffset = -0.32 * shockBlend +
+        (eyewear == PigEyewear.sunglasses ? 0.15 * heartBlend : 0.0);
+    final tiltAngle =
+        shockBlend * (0.12 + math.sin(shockClock * 20.0) * 0.05) -
+        heartBlend * 0.04;
+
     final leftP = _project(
       x: -0.36,
-      y: -0.15,
+      y: -0.15 + yOffset,
       z: 0.77,
       yawAngle: yawAngle,
       pitchAngle: pitchAngle,
@@ -1681,7 +2333,7 @@ class _PiggyBank3DPainter extends CustomPainter {
     );
     final rightP = _project(
       x: 0.36,
-      y: -0.15,
+      y: -0.15 + yOffset,
       z: 0.77,
       yawAngle: yawAngle,
       pitchAngle: pitchAngle,
@@ -1694,9 +2346,14 @@ class _PiggyBank3DPainter extends CustomPainter {
     );
     final avgScale = (leftP.scale + rightP.scale) / 2;
 
+    canvas.save();
+    canvas.translate(midOffset.dx, midOffset.dy);
+    canvas.rotate(tiltAngle);
+    canvas.translate(-midOffset.dx, -midOffset.dy);
+
     switch (eyewear) {
       case PigEyewear.none:
-        return;
+        break;
       case PigEyewear.cuteGlasses:
         final lensR = radius * 0.22 * avgScale;
         final frameColor = customization.skin == PigSkin.gold
@@ -1704,7 +2361,6 @@ class _PiggyBank3DPainter extends CustomPainter {
             : const Color(0xFF8C365C);
         final frameStroke = (radius * 0.032).clamp(2.4, 3.8);
 
-        // Delicate curved nose bridge connecting the two circular lenses
         final bridge = Path()
           ..moveTo(leftP.offset.dx + lensR * 0.92, leftP.offset.dy - lensR * 0.06)
           ..quadraticBezierTo(
@@ -1722,7 +2378,6 @@ class _PiggyBank3DPainter extends CustomPainter {
             ..color = frameColor,
         );
 
-        // Short cute temple arms toward the sides
         canvas.drawLine(
           leftP.offset.translate(-lensR * 0.96, -lensR * 0.08),
           leftP.offset.translate(-lensR * 1.42, -lensR * 0.18),
@@ -1742,14 +2397,12 @@ class _PiggyBank3DPainter extends CustomPainter {
 
         for (final center in <Offset>[leftP.offset, rightP.offset]) {
           final lensRect = Rect.fromCircle(center: center, radius: lensR);
-          // Translucent crystal lens tint
           canvas.drawCircle(
             center,
             lensR,
             Paint()..color = Colors.white.withValues(alpha: 0.24),
           );
 
-          // Glossy diagonal glass reflection clipped inside circular lens
           canvas.save();
           canvas.clipPath(Path()..addOval(lensRect));
           canvas.drawLine(
@@ -1761,7 +2414,6 @@ class _PiggyBank3DPainter extends CustomPainter {
           );
           canvas.restore();
 
-          // Cute glossy round frame outline
           canvas.drawCircle(
             center,
             lensR,
@@ -1770,7 +2422,6 @@ class _PiggyBank3DPainter extends CustomPainter {
               ..strokeWidth = frameStroke
               ..color = frameColor,
           );
-          // Subtle inner gold-white shimmer rim
           canvas.drawCircle(
             center,
             lensR - frameStroke * 0.42,
@@ -1789,7 +2440,6 @@ class _PiggyBank3DPainter extends CustomPainter {
             ? const Color(0xFF472504)
             : const Color(0xFF4F1D36);
 
-        // Sleek upper bridge bar
         canvas.drawLine(
           leftP.offset.translate(lensW * 0.42, -lensH * 0.24),
           rightP.offset.translate(-lensW * 0.42, -lensH * 0.24),
@@ -1798,7 +2448,6 @@ class _PiggyBank3DPainter extends CustomPainter {
             ..strokeCap = StrokeCap.round
             ..color = frameColor,
         );
-        // Side temples
         canvas.drawLine(
           leftP.offset.translate(-lensW * 0.46, -lensH * 0.22),
           leftP.offset.translate(-lensW * 0.74, -lensH * 0.30),
@@ -1830,13 +2479,11 @@ class _PiggyBank3DPainter extends CustomPainter {
             bottomRight: Radius.circular(lensH * 0.56),
           );
 
-          // Soft drop shadow beneath dark sunglasses
           canvas.drawRRect(
             rRect.shift(const Offset(0, 2.5)),
             Paint()..color = const Color(0x28361023),
           );
 
-          // Glossy dark berry-charcoal polarized gradient lens
           canvas.drawRRect(
             rRect,
             Paint()
@@ -1847,7 +2494,6 @@ class _PiggyBank3DPainter extends CustomPainter {
               ).createShader(rect),
           );
 
-          // Crisp twin diagonal glossy sun glints inside each lens
           canvas.save();
           canvas.clipRRect(rRect);
           canvas.drawLine(
@@ -1866,7 +2512,6 @@ class _PiggyBank3DPainter extends CustomPainter {
           );
           canvas.restore();
 
-          // Bold rounded glossy frame border
           canvas.drawRRect(
             rRect,
             Paint()
@@ -1876,6 +2521,8 @@ class _PiggyBank3DPainter extends CustomPainter {
           );
         }
     }
+
+    canvas.restore();
   }
 
   void _paintCheeks({
@@ -1886,13 +2533,19 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double yawAngle,
     required double pitchAngle,
     required bool isJoyful,
+    required double heartbeat,
   }) {
-    final blushAlpha = isJoyful ? 0.56 : 0.34;
-    final blushScale = isJoyful ? 1.15 : 1.0;
+    final blushAlpha = (isJoyful ? 0.56 : 0.34) +
+        heartBlend * (0.16 + heartbeat * 0.10) +
+        shockBlend * 0.10 +
+        stretchFaceBlend * 0.14;
+    final blushScale = (isJoyful ? 1.15 : 1.0) +
+        heartBlend * (0.16 + heartbeat * 0.08) +
+        shockBlend * 0.22;
 
     for (final sign in const <double>[-1.0, 1.0]) {
       final p = _project(
-        x: sign * 0.52,
+        x: sign * (0.52 + shockBlend * 0.04),
         y: 0.16,
         z: 0.58,
         yawAngle: yawAngle,
@@ -1910,7 +2563,7 @@ class _PiggyBank3DPainter extends CustomPainter {
         Paint()
           ..shader = RadialGradient(
             colors: <Color>[
-              palette.blushColor.withValues(alpha: blushAlpha),
+              palette.blushColor.withValues(alpha: blushAlpha.clamp(0.0, 0.85)),
               palette.blushColor.withValues(alpha: 0.0),
             ],
           ).createShader(cheekRect),
@@ -1927,7 +2580,51 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double pitchAngle,
     required bool isJoyful,
     required bool isCurious,
+    required double heartbeat,
+    required double shockPop,
   }) {
+    // Priority 1: ≥ ฿1,000 Cartoon Bulging 3D Eyes with Sculpted 3D "$"
+    if (shockBlend > 0.12) {
+      _paintShockedDollarEyes3D(
+        canvas: canvas,
+        palette: palette,
+        origin: origin,
+        radius: radius,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        blend: shockBlend,
+        shockPop: shockPop,
+      );
+      return;
+    }
+
+    // Priority 2: ฿500 3D Glossy Sculpted Heart Eyes
+    if (heartBlend > 0.12) {
+      _paintHeartEyes3D(
+        canvas: canvas,
+        origin: origin,
+        radius: radius,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        blend: heartBlend,
+        heartbeat: heartbeat,
+      );
+      return;
+    }
+
+    // Priority 3: Stretched-rubber playful scrunched / ticklish eyes
+    if (stretchFaceBlend > 0.28) {
+      _paintStretchedEyes(
+        canvas: canvas,
+        palette: palette,
+        origin: origin,
+        radius: radius,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+      );
+      return;
+    }
+
     final isBlinking =
         !isJoyful && !isCurious && idlePhase > 0.90 && idlePhase < 0.945;
 
@@ -2024,6 +2721,490 @@ class _PiggyBank3DPainter extends CustomPainter {
     }
   }
 
+  /// Renders lush 3D-extruded glossy ruby-pink heart eyes for ฿500 deposits.
+  void _paintHeartEyes3D({
+    required Canvas canvas,
+    required Offset origin,
+    required double radius,
+    required double yawAngle,
+    required double pitchAngle,
+    required double blend,
+    required double heartbeat,
+  }) {
+    final popScale = _cartoonPopCurve(heartPopT);
+    final pulseScale = 1.0 + heartbeat * 0.18;
+    final overallScale = (popScale * blend).clamp(0.05, 1.45) * pulseScale;
+
+    for (final sign in const <double>[-1.0, 1.0]) {
+      final p = _project(
+        x: sign * 0.37,
+        y: -0.19,
+        z: 0.78,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        radius: radius,
+        origin: origin,
+      );
+
+      final s = radius * 0.34 * p.scale * overallScale;
+      final tilt = sign * (0.09 + heartbeat * 0.05) - yawAngle * 0.12;
+      final extrudeVec = Offset(
+        (-yawAngle * 3.8 + 1.2) * (s / 24.0),
+        (-pitchAngle * 2.8 + 2.4) * (s / 24.0),
+      );
+
+      canvas.save();
+      canvas.translate(p.offset.dx, p.offset.dy);
+      canvas.rotate(tilt);
+
+      // 1. Soft cast shadow onto the 3D piggy face
+      canvas.save();
+      canvas.translate(extrudeVec.dx * 1.45, extrudeVec.dy * 1.45 + 1.6);
+      _drawHeart(
+        canvas,
+        s * 1.04,
+        Paint()
+          ..color = const Color(0xFF7D0D3B).withValues(alpha: 0.28 * blend)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.5),
+      );
+      canvas.restore();
+
+      // 2. Layered 3D extruded bevel/side-wall so hearts have real depth matching the pig
+      const slices = 4;
+      for (var i = slices; i >= 1; i--) {
+        final frac = i / slices;
+        canvas.save();
+        canvas.translate(extrudeVec.dx * frac, extrudeVec.dy * frac);
+        _drawHeart(
+          canvas,
+          s,
+          Paint()
+            ..color = Color.lerp(
+              const Color(0xFFB81152),
+              const Color(0xFF7D0835),
+              frac,
+            )!.withValues(alpha: blend),
+        );
+        canvas.restore();
+      }
+
+      // 3. Plump sculpted glossy porcelain-ruby 3D heart face
+      final heartBounds = Rect.fromCenter(
+        center: Offset.zero,
+        width: s * 1.35,
+        height: s * 1.25,
+      );
+      _drawHeart(
+        canvas,
+        s,
+        Paint()
+          ..shader = RadialGradient(
+            center: Alignment(
+              (-0.30 - yawAngle * 0.35).clamp(-0.65, 0.25),
+              -0.36,
+            ),
+            radius: 1.05,
+            colors: <Color>[
+              const Color(0xFFFFDAE9).withValues(alpha: blend),
+              const Color(0xFFFF5C97).withValues(alpha: blend),
+              const Color(0xFFE01862).withValues(alpha: blend),
+              const Color(0xFFA80D47).withValues(alpha: blend),
+            ],
+            stops: const <double>[0.0, 0.32, 0.74, 1.0],
+          ).createShader(heartBounds),
+      );
+
+      // Subtle glossy rim outline
+      _drawHeart(
+        canvas,
+        s * 0.96,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (s * 0.045).clamp(1.0, 2.0)
+          ..color = Colors.white.withValues(alpha: 0.42 * blend),
+      );
+
+      // 4. Twin porcelain specular highlights on both upper lobes
+      canvas.save();
+      canvas.translate(-s * 0.24, -s * 0.22);
+      canvas.rotate(-0.45);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: s * 0.28,
+          height: s * 0.14,
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.85 * blend),
+      );
+      canvas.restore();
+
+      canvas.drawCircle(
+        Offset(s * 0.22, -s * 0.22),
+        s * 0.075,
+        Paint()..color = Colors.white.withValues(alpha: 0.76 * blend),
+      );
+
+      // Tiny twinkling star spark near outer corner of each heart eye
+      final sparkPulse = (math.sin(heartBeatClock * 7.0 + sign) + 1.0) * 0.5;
+      canvas.save();
+      canvas.translate(sign * s * 0.58, -s * 0.42);
+      _drawSparkle(
+        canvas,
+        s * (0.20 + sparkPulse * 0.14),
+        Paint()..color = const Color(0xFFFFF6C4).withValues(alpha: 0.90 * blend),
+      );
+      canvas.restore();
+
+      canvas.restore();
+    }
+  }
+
+  /// Renders giant cartoon-surreal bulging 3D eyeballs ("ตาถลน") with
+  /// perspective-extruded 3D sculpted "$" emblems matching the piggy's 3D finish!
+  void _paintShockedDollarEyes3D({
+    required Canvas canvas,
+    required _PigSkinPalette palette,
+    required Offset origin,
+    required double radius,
+    required double yawAngle,
+    required double pitchAngle,
+    required double blend,
+    required double shockPop,
+  }) {
+    final eyePopScale = (shockPop * blend).clamp(0.08, 1.42);
+    // Initial 3D spin on the "$" charms during shock onset, settling face-front
+    final spinWindow = (shockPopT / 0.62).clamp(0.0, 1.0);
+    final spinAngle =
+        Curves.easeOutBack.transform(spinWindow) * math.pi * 2.0;
+    final dollarFlipX = 0.30 + 0.70 * math.cos(spinAngle).abs();
+    final dollarPulse = 1.0 + math.sin(shockClock * 10.5) * 0.08;
+    final jitterAmp = math.exp(-shockClock * 0.85) * 1.9 * blend;
+
+    for (final sign in const <double>[-1.0, 1.0]) {
+      // Projected far forward (z: 0.94) so eyeballs visibly bulge out in 3D!
+      final p = _project(
+        x: sign * 0.39,
+        y: -0.22,
+        z: 0.94,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        radius: radius,
+        origin: origin,
+      );
+
+      final jitter = Offset(
+        math.sin(shockClock * 62.0 + sign * 1.4) * jitterAmp,
+        math.cos(shockClock * 54.0 + sign * 2.1) * jitterAmp * 0.7,
+      );
+      final eyeCenter = p.offset + jitter;
+      final bulbR = radius * 0.245 * p.scale * eyePopScale;
+
+      // 1. Deep soft cast shadow behind bulging eyeball on the pig's face
+      canvas.drawCircle(
+        eyeCenter.translate(-yawAngle * 8.0 + 2.2, 4.8),
+        bulbR * 1.04,
+        Paint()
+          ..color = palette.floorShadowCore.withValues(alpha: 0.36 * blend)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7.5),
+      );
+
+      // 2. Sculpted fleshy 3D eye-socket rim hugging the base of the popping eye
+      canvas.drawCircle(
+        eyeCenter.translate(-yawAngle * 3.5, 1.8),
+        bulbR * 1.08,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.2, -0.3),
+            colors: <Color>[
+              palette.bodyStops[1].withValues(alpha: 0.85 * blend),
+              palette.bodyStops[3].withValues(alpha: 0.92 * blend),
+            ],
+          ).createShader(Rect.fromCircle(center: eyeCenter, radius: bulbR * 1.1)),
+      );
+
+      // 3. Giant 3D porcelain-gloss sclera sphere
+      final bulbRect = Rect.fromCircle(center: eyeCenter, radius: bulbR);
+      canvas.drawCircle(
+        eyeCenter,
+        bulbR,
+        Paint()
+          ..shader = RadialGradient(
+            center: Alignment(
+              (-0.34 - yawAngle * 0.38).clamp(-0.68, 0.28),
+              (-0.38 - pitchAngle * 0.32).clamp(-0.68, 0.20),
+            ),
+            radius: 1.06,
+            colors: <Color>[
+              const Color(0xFFFFFFFF).withValues(alpha: blend),
+              const Color(0xFFFFF8FB).withValues(alpha: blend),
+              const Color(0xFFE5D2DE).withValues(alpha: blend),
+              const Color(0xFFC2A6B8).withValues(alpha: blend),
+            ],
+            stops: const <double>[0.0, 0.42, 0.80, 1.0],
+          ).createShader(bulbRect),
+      );
+
+      // Soft warm bounce light along lower rim of the popping eyeball
+      canvas.save();
+      canvas.clipPath(Path()..addOval(bulbRect));
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: eyeCenter.translate(0, bulbR * 0.86),
+          width: bulbR * 1.35,
+          height: bulbR * 0.44,
+        ),
+        Paint()
+          ..color = palette.bounceLight.withValues(alpha: 0.48 * blend)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      );
+      canvas.restore();
+
+      // Subtle glossy contour outline so the white 3D sphere pops on Silver & Gold skins too
+      canvas.drawCircle(
+        eyeCenter,
+        bulbR,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (radius * 0.020).clamp(1.4, 2.4)
+          ..color = palette.featureInk.withValues(alpha: 0.32 * blend),
+      );
+
+      // 4. Sculpted 3D "$" emblem sitting proud on the front of the 3D eyeball!
+      final dollarCenter = eyeCenter.translate(
+        yawAngle * bulbR * 0.26,
+        pitchAngle * bulbR * 0.22,
+      );
+      _paintSculpted3DDollar(
+        canvas: canvas,
+        center: dollarCenter,
+        scale: bulbR * 0.56 * dollarPulse,
+        flipScaleX: dollarFlipX,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        blend: blend,
+      );
+
+      // 5. Curved corneal porcelain specular shine on top-left of the bulging eyeball
+      canvas.save();
+      canvas.translate(eyeCenter.dx - bulbR * 0.44, eyeCenter.dy - bulbR * 0.46);
+      canvas.rotate(-0.62);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: bulbR * 0.44,
+          height: bulbR * 0.20,
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.84 * blend),
+      );
+      canvas.restore();
+
+      // Orbiting golden star glint on the giant shocked eye
+      final glintPhase = (math.sin(shockClock * 8.5 + sign * 1.8) + 1.0) * 0.5;
+      canvas.save();
+      canvas.translate(
+        eyeCenter.dx + sign * bulbR * 0.72,
+        eyeCenter.dy - bulbR * 0.62,
+      );
+      _drawSparkle(
+        canvas,
+        bulbR * (0.28 + glintPhase * 0.16),
+        Paint()..color = const Color(0xFFFFE578).withValues(alpha: 0.92 * blend),
+      );
+      canvas.restore();
+    }
+  }
+
+  /// Paints a thick, multi-slice 3D-extruded glossy emerald-gold "$" symbol
+  /// styled with the exact same specular & bevel language as the 3D piggy bank.
+  void _paintSculpted3DDollar({
+    required Canvas canvas,
+    required Offset center,
+    required double scale,
+    required double flipScaleX,
+    required double yawAngle,
+    required double pitchAngle,
+    required double blend,
+  }) {
+    final s = scale;
+    final barStroke = (s * 0.34).clamp(2.8, 7.5);
+    final sStroke = (s * 0.40).clamp(3.2, 8.8);
+
+    // Build plump rounded cartoon "$" path geometry
+    final sPath = Path()
+      ..moveTo(s * 0.54, -s * 0.46)
+      ..cubicTo(s * 0.44, -s * 0.96, -s * 0.62, -s * 0.96, -s * 0.56, -s * 0.32)
+      ..cubicTo(-s * 0.50, s * 0.12, s * 0.62, -s * 0.04, s * 0.58, s * 0.42)
+      ..cubicTo(s * 0.54, s * 0.98, -s * 0.48, s * 0.98, -s * 0.60, s * 0.48);
+
+    void drawDollarGeometry(Paint barPaint, Paint sPaint) {
+      canvas.drawLine(Offset(0, -s * 1.18), Offset(0, s * 1.18), barPaint);
+      canvas.drawPath(sPath, sPaint);
+    }
+
+    final extrudeVec = Offset(
+      (-yawAngle * 4.5 + 1.5) * (s / 18.0),
+      (-pitchAngle * 3.0 + 2.4) * (s / 18.0),
+    );
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(flipScaleX, 1.0);
+
+    // A. Cast shadow on the white 3D sclera directly beneath the "$"
+    canvas.save();
+    canvas.translate(extrudeVec.dx * 1.45, extrudeVec.dy * 1.45 + 1.2);
+    final shadowPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = sStroke * 1.12
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = const Color(0xFF0A472B).withValues(alpha: 0.28 * blend)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0);
+    drawDollarGeometry(
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = barStroke * 1.12
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0xFF0A472B).withValues(alpha: 0.28 * blend)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0),
+      shadowPaint,
+    );
+    canvas.restore();
+
+    // B. 6-layer 3D extruded bevel walls (visible thickness rotating with yaw/pitch!)
+    const depthSlices = 6;
+    for (var i = depthSlices; i >= 1; i--) {
+      final frac = i / depthSlices;
+      final sideColor = Color.lerp(
+        const Color(0xFF1A8A56),
+        const Color(0xFF093E25),
+        frac,
+      )!.withValues(alpha: blend);
+      canvas.save();
+      canvas.translate(extrudeVec.dx * frac, extrudeVec.dy * frac);
+      drawDollarGeometry(
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = barStroke
+          ..strokeCap = StrokeCap.round
+          ..color = sideColor,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = sStroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = sideColor,
+      );
+      canvas.restore();
+    }
+
+    // C. Lush 3D front face shaded with emerald-to-gold porcelain gradient
+    final bounds = Rect.fromCenter(
+      center: Offset.zero,
+      width: s * 1.7,
+      height: s * 2.6,
+    );
+    final frontShader = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: <Color>[
+        const Color(0xFFD9FFE8).withValues(alpha: blend),
+        const Color(0xFF4BE094).withValues(alpha: blend),
+        const Color(0xFF1FA364).withValues(alpha: blend),
+        const Color(0xFF10683E).withValues(alpha: blend),
+      ],
+      stops: const <double>[0.0, 0.30, 0.72, 1.0],
+    ).createShader(bounds);
+
+    drawDollarGeometry(
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = barStroke
+        ..strokeCap = StrokeCap.round
+        ..shader = frontShader,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = sStroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..shader = frontShader,
+    );
+
+    // D. Glossy 3D porcelain ridge specular highlight along upper-left edge of "$"
+    canvas.save();
+    canvas.translate(-s * 0.08, -s * 0.08);
+    drawDollarGeometry(
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (barStroke * 0.30).clamp(1.0, 2.4)
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: 0.72 * blend),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (sStroke * 0.28).clamp(1.1, 2.6)
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = Colors.white.withValues(alpha: 0.76 * blend),
+    );
+    canvas.restore();
+
+    canvas.restore();
+  }
+
+  /// Playful cartoonish ">" "<" squeezed eyes when stretched far, or bouncy
+  /// joyful arcs while snapping back like elastic rubber!
+  void _paintStretchedEyes({
+    required Canvas canvas,
+    required _PigSkinPalette palette,
+    required Offset origin,
+    required double radius,
+    required double yawAngle,
+    required double pitchAngle,
+  }) {
+    final strokeW = (radius * 0.052).clamp(3.2, 5.8);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeW
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = palette.featureInk;
+
+    final strained = isStretching && stretchOffset.distance > 0.20;
+
+    for (final sign in const <double>[-1.0, 1.0]) {
+      final p = _project(
+        x: sign * 0.35,
+        y: -0.14,
+        z: 0.68,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        radius: radius,
+        origin: origin,
+      );
+      final eyeR = radius * 0.115 * p.scale;
+
+      if (strained) {
+        // Adorable squeezed "> <" ticklish stretch eyes
+        final chevron = Path()
+          ..moveTo(p.offset.dx + sign * eyeR * 0.85, p.offset.dy - eyeR * 0.68)
+          ..lineTo(p.offset.dx - sign * eyeR * 0.62, p.offset.dy)
+          ..lineTo(p.offset.dx + sign * eyeR * 0.85, p.offset.dy + eyeR * 0.68);
+        canvas.drawPath(chevron, paint);
+      } else {
+        // Bouncy "ooh! boing!" happy curved arcs during elastic snap-back
+        final arc = Path()
+          ..moveTo(p.offset.dx - eyeR * 1.08, p.offset.dy + eyeR * 0.24)
+          ..quadraticBezierTo(
+            p.offset.dx,
+            p.offset.dy - eyeR * 1.02,
+            p.offset.dx + eyeR * 1.08,
+            p.offset.dy + eyeR * 0.24,
+          );
+        canvas.drawPath(arc, paint);
+      }
+    }
+  }
+
   void _paintSnout({
     required Canvas canvas,
     required _PigSkinPalette palette,
@@ -2034,7 +3215,7 @@ class _PiggyBank3DPainter extends CustomPainter {
   }) {
     final p = _project(
       x: 0.0,
-      y: 0.07,
+      y: 0.07 + shockBlend * 0.03,
       z: 0.80,
       yawAngle: yawAngle,
       pitchAngle: pitchAngle,
@@ -2042,7 +3223,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       origin: origin,
     );
 
-    final snoutW = radius * 0.72 * p.scale;
+    final snoutW = radius * 0.72 * p.scale * (1.0 + shockBlend * 0.04);
     final snoutH = radius * 0.48 * p.scale;
 
     final castShadowRect = Rect.fromCenter(
@@ -2090,8 +3271,8 @@ class _PiggyBank3DPainter extends CustomPainter {
       Paint()..color = Colors.white.withValues(alpha: 0.62),
     );
 
-    final nostrilW = snoutW * 0.14;
-    final nostrilH = snoutH * 0.36;
+    final nostrilW = snoutW * (0.14 + shockBlend * 0.025);
+    final nostrilH = snoutH * (0.36 + shockBlend * 0.04);
     for (final sign in const <double>[-1.0, 1.0]) {
       final nCenter = p.offset.translate(sign * snoutW * 0.18, snoutH * 0.02);
       canvas.drawOval(
@@ -2128,7 +3309,7 @@ class _PiggyBank3DPainter extends CustomPainter {
   }) {
     final p = _project(
       x: 0.0,
-      y: 0.36,
+      y: 0.36 + shockBlend * 0.06,
       z: 0.72,
       yawAngle: yawAngle,
       pitchAngle: pitchAngle,
@@ -2139,19 +3320,71 @@ class _PiggyBank3DPainter extends CustomPainter {
     final w = radius * 0.24 * p.scale;
     final h = radius * 0.14 * p.scale;
 
-    if (isJoyful) {
+    if (shockBlend > 0.25) {
+      // Surreal cartoon jaw-drop astonished "O" mouth with shivering tongue!
+      final shockW = w * (0.76 + math.sin(shockClock * 24.0) * 0.04);
+      final shockH = h * (1.58 * shockBlend + 0.35);
+      final mouthRect = Rect.fromCenter(
+        center: p.offset.translate(0, shockH * 0.16),
+        width: shockW,
+        height: shockH,
+      );
+
+      canvas.drawOval(mouthRect, Paint()..color = palette.featureInk);
+
+      canvas.save();
+      canvas.clipPath(Path()..addOval(mouthRect));
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: mouthRect.center.translate(0, shockH * 0.34),
+          width: shockW * 0.78,
+          height: shockH * 0.56,
+        ),
+        Paint()..color = const Color(0xFFFF7AA8),
+      );
+      canvas.restore();
+
+      canvas.drawOval(
+        mouthRect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (radius * 0.024).clamp(1.8, 3.0)
+          ..color = palette.featureInk,
+      );
+    } else if (stretchFaceBlend > 0.35 && heartBlend <= 0.12) {
+      // Cute wobbly "oooo~" stretched rubber mouth!
+      final mag = stretchOffset.distance;
+      final mouthRect = Rect.fromCenter(
+        center: p.offset.translate(0, h * 0.16),
+        width: w * (0.58 + mag * 0.22),
+        height: h * (0.95 + mag * 0.30),
+      );
+      canvas.drawOval(mouthRect, Paint()..color = palette.featureInk);
+      canvas.save();
+      canvas.clipPath(Path()..addOval(mouthRect));
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: mouthRect.center.translate(0, mouthRect.height * 0.30),
+          width: mouthRect.width * 0.76,
+          height: mouthRect.height * 0.50,
+        ),
+        Paint()..color = const Color(0xFFFF88B5),
+      );
+      canvas.restore();
+    } else if (isJoyful || heartBlend > 0.12) {
+      final extraSmile = 1.0 + heartBlend * 0.18;
       final smilePath = Path()
-        ..moveTo(p.offset.dx - w * 0.95, p.offset.dy - h * 0.15)
+        ..moveTo(p.offset.dx - w * 0.95 * extraSmile, p.offset.dy - h * 0.15)
         ..quadraticBezierTo(
           p.offset.dx,
-          p.offset.dy + h * 1.45,
-          p.offset.dx + w * 0.95,
+          p.offset.dy + h * 1.45 * extraSmile,
+          p.offset.dx + w * 0.95 * extraSmile,
           p.offset.dy - h * 0.15,
         )
         ..quadraticBezierTo(
           p.offset.dx,
           p.offset.dy + h * 0.10,
-          p.offset.dx - w * 0.95,
+          p.offset.dx - w * 0.95 * extraSmile,
           p.offset.dy - h * 0.15,
         )
         ..close();
@@ -2162,9 +3395,9 @@ class _PiggyBank3DPainter extends CustomPainter {
       canvas.clipPath(smilePath);
       canvas.drawOval(
         Rect.fromCenter(
-          center: p.offset.translate(0, h * 0.62),
-          width: w * 0.95,
-          height: h * 0.72,
+          center: p.offset.translate(0, h * 0.62 * extraSmile),
+          width: w * 0.95 * extraSmile,
+          height: h * 0.72 * extraSmile,
         ),
         Paint()..color = const Color(0xFFFF7AA8),
       );
@@ -2268,9 +3501,27 @@ class _PiggyBank3DPainter extends CustomPainter {
           _drawSparkle(canvas, s, paint);
         case _ParticleKind.dot:
           canvas.drawCircle(Offset.zero, s * 0.42, paint);
+        case _ParticleKind.dollar:
+          _drawParticleDollar(canvas, s * 0.55, p.color.withValues(alpha: opacity));
       }
       canvas.restore();
     }
+  }
+
+  void _drawParticleDollar(Canvas canvas, double s, Color color) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (s * 0.34).clamp(1.6, 3.2)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = color;
+    canvas.drawLine(Offset(0, -s * 1.15), Offset(0, s * 1.15), paint);
+    final path = Path()
+      ..moveTo(s * 0.52, -s * 0.46)
+      ..cubicTo(s * 0.42, -s * 0.92, -s * 0.58, -s * 0.92, -s * 0.52, -s * 0.32)
+      ..cubicTo(-s * 0.48, s * 0.10, s * 0.58, -s * 0.04, s * 0.54, s * 0.40)
+      ..cubicTo(s * 0.50, s * 0.94, -s * 0.46, s * 0.94, -s * 0.56, s * 0.46);
+    canvas.drawPath(path, paint);
   }
 
   void _drawHeart(Canvas canvas, double s, Paint paint) {

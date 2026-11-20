@@ -46,6 +46,24 @@ class PocketPigViewModel extends ChangeNotifier {
     'ลูบหัวแล้วอารมณ์ดีจัง ✨',
   ];
 
+  static const List<String> _heartEyesCheers = <String>[
+    'เลิฟเลยยย! แบงค์ ฿500 สุดปัง 💖😍',
+    'หัวใจพองโต! ออมเก่งมากเลยน้า 💗✨',
+    'รักที่สุดเลยย น้องหมูปลื้มสุดๆ 🐷💞',
+  ];
+
+  static const List<String> _shockedRichCheers = <String>[
+    'โอ้โห!! ตาโตเป็น \$ เลย รวยแล้วว 💸😳',
+    'ว้าววว เงินก้อนโต! ฝนเงินตกแล้ว 💵✨',
+    'ช็อกก!! กระปุกพองแทบระเบิดเลย 🐷💲',
+  ];
+
+  static const List<String> _stretchCheers = <String>[
+    'อู๊ดดด~ ยืดเป็นยางเลย จั๊กจี้น้า 🐷💫',
+    'ดึ๋งดั๋ง! เด้งดึ๋งเหมือนเยลลี่เลย ✨',
+    'ว้ายย ยืดสุดตัวเลยนะเนี่ย 💗',
+  ];
+
   Timer? _moodResetTimer;
   Timer? _bubbleResetTimer;
 
@@ -56,6 +74,7 @@ class PocketPigViewModel extends ChangeNotifier {
   String? _cheerMessage;
   int _celebrationVersion = 0;
   int _petVersion = 0;
+  int _moneyRainVersion = 0;
   int _cheerIndex = 0;
   bool _hasNewUnlock = false;
   bool _isMusicEnabled = true;
@@ -120,6 +139,7 @@ class PocketPigViewModel extends ChangeNotifier {
   String? get cheerMessage => _cheerMessage;
   int get celebrationVersion => _celebrationVersion;
   int get petVersion => _petVersion;
+  int get moneyRainVersion => _moneyRainVersion;
 
   /// Updates the currently hovered coin, banknote, or cash check so the 3D
   /// piggy can look up eagerly toward it.
@@ -155,6 +175,29 @@ class PocketPigViewModel extends ChangeNotifier {
 
     if (unlockAnnouncement != null) {
       _hasNewUnlock = true;
+    }
+
+    Duration moodDuration = const Duration(milliseconds: 1950);
+    Duration bubbleDuration = const Duration(milliseconds: 2600);
+
+    if (item.value >= 1000) {
+      _mood = PigMood.shockedRich;
+      _moneyRainVersion++;
+      _cheerMessage = unlockAnnouncement ??
+          (justReachedGoal
+              ? 'ถึงเป้าหมายแล้ว! เย้ๆ 🎉💸'
+              : _shockedRichCheers[_cheerIndex % _shockedRichCheers.length]);
+      moodDuration = const Duration(milliseconds: 3600);
+      bubbleDuration = const Duration(milliseconds: 3800);
+    } else if (item.value >= 500) {
+      _mood = PigMood.heartEyes;
+      _cheerMessage = unlockAnnouncement ??
+          (justReachedGoal
+              ? 'ถึงเป้าหมายแล้ว! รักเลยย 💖🎉'
+              : _heartEyesCheers[_cheerIndex % _heartEyesCheers.length]);
+      moodDuration = const Duration(milliseconds: 2800);
+      bubbleDuration = const Duration(milliseconds: 3000);
+    } else if (unlockAnnouncement != null) {
       _mood = PigMood.ecstatic;
       _cheerMessage = unlockAnnouncement;
     } else if (justReachedGoal) {
@@ -176,8 +219,8 @@ class PocketPigViewModel extends ChangeNotifier {
     }
     _cheerIndex++;
 
-    _scheduleMoodReset(const Duration(milliseconds: 1950));
-    _scheduleBubbleReset(const Duration(milliseconds: 2600));
+    _scheduleMoodReset(moodDuration);
+    _scheduleBubbleReset(bubbleDuration);
     notifyListeners();
   }
 
@@ -314,6 +357,21 @@ class PocketPigViewModel extends ChangeNotifier {
     _scheduleMoodReset(const Duration(milliseconds: 1300));
     _scheduleBubbleReset(const Duration(milliseconds: 1700));
     notifyListeners();
+  }
+
+  /// Called when the user releases a long-press rubber stretch on the piggy.
+  void onPigStretchReleased(double pullRatio) {
+    if (pullRatio < 0.14) {
+      return;
+    }
+    if (_mood != PigMood.heartEyes && _mood != PigMood.shockedRich) {
+      _mood = PigMood.happy;
+      _cheerMessage = _stretchCheers[_cheerIndex % _stretchCheers.length];
+      _cheerIndex++;
+      _scheduleMoodReset(const Duration(milliseconds: 1400));
+      _scheduleBubbleReset(const Duration(milliseconds: 1850));
+      notifyListeners();
+    }
   }
 
   void undoLastDeposit() {
