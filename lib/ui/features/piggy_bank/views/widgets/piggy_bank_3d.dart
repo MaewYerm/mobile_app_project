@@ -8,6 +8,7 @@ import '../../../../../domain/models/money_item.dart';
 import '../../../../../domain/models/pig_customization.dart';
 import '../../../../../domain/models/pig_mood.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
+import 'hand_drawn_fx.dart';
 
 /// Interactive 3D-shaded sculpted piggy bank centerpiece with unlockable
 /// skins (pink, silver, gold), 3D-projected accessories, cartoon surreal
@@ -81,6 +82,10 @@ class _PiggyBank3DState extends State<PiggyBank3D>
   double _heartPopT = 0.0;
   double _heartBeatClock = 0.0;
 
+  double _fireBlend = 0.0;
+  double _firePopT = 0.0;
+  double _fireClock = 0.0;
+
   double _shockBlend = 0.0;
   double _shockPopT = 0.0;
   double _shockClock = 0.0;
@@ -113,6 +118,9 @@ class _PiggyBank3DState extends State<PiggyBank3D>
     if (widget.mood == PigMood.heartEyes) {
       _heartBlend = 1.0;
       _heartPopT = 0.0;
+    } else if (widget.mood == PigMood.fireBlaze) {
+      _fireBlend = 1.0;
+      _firePopT = 0.0;
     } else if (widget.mood == PigMood.shockedRich) {
       _shockBlend = 1.0;
       _shockPopT = 0.0;
@@ -133,6 +141,12 @@ class _PiggyBank3DState extends State<PiggyBank3D>
             widget.celebrationVersion != oldWidget.celebrationVersion)) {
       _heartPopT = 0.0;
       _heartBeatClock = 0.0;
+    }
+    if (widget.mood == PigMood.fireBlaze &&
+        (oldWidget.mood != PigMood.fireBlaze ||
+            widget.celebrationVersion != oldWidget.celebrationVersion)) {
+      _firePopT = 0.0;
+      _fireClock = 0.0;
     }
     if (widget.mood == PigMood.shockedRich &&
         (oldWidget.mood != PigMood.shockedRich ||
@@ -247,7 +261,7 @@ class _PiggyBank3DState extends State<PiggyBank3D>
     _stretchFaceBlend += (stretchFaceTarget - _stretchFaceBlend) * stretchFaceAlpha;
     if (_stretchFaceBlend < 0.005) _stretchFaceBlend = 0.0;
 
-    // 3. Smooth ฿500 Heart-Eyes transition & heartbeat clock
+    // 3. Smooth ฿100 Heart-Eyes transition & heartbeat clock
     final isHeartMood = widget.mood == PigMood.heartEyes;
     final heartTarget = isHeartMood ? 1.0 : 0.0;
     final heartRate = isHeartMood ? 11.0 : 5.5;
@@ -260,7 +274,20 @@ class _PiggyBank3DState extends State<PiggyBank3D>
       _heartBeatClock += dt;
     }
 
-    // 4. Smooth ≥฿1,000 Shocked-Rich "$" Eyes transition & tremor clock
+    // 4. Smooth ฿500 Blazing Hand-Drawn Fire transition & stepped animation clock
+    final isFireMood = widget.mood == PigMood.fireBlaze;
+    final fireTarget = isFireMood ? 1.0 : 0.0;
+    final fireRate = isFireMood ? 14.0 : 5.0;
+    _fireBlend += (fireTarget - _fireBlend) * (1.0 - math.exp(-fireRate * dt));
+    if (_fireBlend < 0.005 && !isFireMood) {
+      _fireBlend = 0.0;
+    }
+    if (_fireBlend > 0.0) {
+      _firePopT = (_firePopT + dt * 1.40).clamp(0.0, 1.0);
+      _fireClock += dt;
+    }
+
+    // 5. Smooth ≥฿1,000 Shocked-Rich "$" Eyes + Rainbow Aura transition & clock
     final isShockMood = widget.mood == PigMood.shockedRich;
     final shockTarget = isShockMood ? 1.0 : 0.0;
     final shockRate = isShockMood ? 16.0 : 4.5;
@@ -359,13 +386,21 @@ class _PiggyBank3DState extends State<PiggyBank3D>
 
     if (value >= 1000) {
       _spawnParticles(
-        count: 30,
+        count: 34,
         includeGreen: true,
         includeGold: true,
-        heartBias: 0.12,
+        heartBias: 0.10,
         includeDollars: true,
       );
     } else if (value >= 500) {
+      _spawnParticles(
+        count: 30,
+        includeGreen: false,
+        includeGold: true,
+        heartBias: 0.0,
+        fireColors: true,
+      );
+    } else if (value >= 100) {
       _spawnParticles(
         count: 28,
         includeGreen: false,
@@ -394,6 +429,7 @@ class _PiggyBank3DState extends State<PiggyBank3D>
     required bool includeGold,
     double heartBias = 0.44,
     bool includeDollars = false,
+    bool fireColors = false,
   }) {
     _particles.clear();
     for (var i = 0; i < count; i++) {
@@ -403,7 +439,14 @@ class _PiggyBank3DState extends State<PiggyBank3D>
       final roll = _random.nextDouble();
       final _ParticleKind kind;
       final Color color;
-      if (includeDollars && roll < 0.42) {
+      if (fireColors) {
+        kind = roll < 0.52 ? _ParticleKind.sparkle : _ParticleKind.dot;
+        color = switch (i % 3) {
+          0 => const Color(0xFFFF4538),
+          1 => const Color(0xFFFF9B1C),
+          _ => const Color(0xFFFFEB70),
+        };
+      } else if (includeDollars && roll < 0.42) {
         kind = _ParticleKind.dollar;
         color = i.isEven
             ? PocketPigColors.moneyGreen
@@ -570,6 +613,9 @@ class _PiggyBank3DState extends State<PiggyBank3D>
                         heartBlend: _heartBlend,
                         heartPopT: _heartPopT,
                         heartBeatClock: _heartBeatClock,
+                        fireBlend: _fireBlend,
+                        firePopT: _firePopT,
+                        fireClock: _fireClock,
                         shockBlend: _shockBlend,
                         shockPopT: _shockPopT,
                         shockClock: _shockClock,
@@ -958,6 +1004,9 @@ class _PiggyBank3DPainter extends CustomPainter {
     required this.heartBlend,
     required this.heartPopT,
     required this.heartBeatClock,
+    required this.fireBlend,
+    required this.firePopT,
+    required this.fireClock,
     required this.shockBlend,
     required this.shockPopT,
     required this.shockClock,
@@ -983,6 +1032,9 @@ class _PiggyBank3DPainter extends CustomPainter {
   final double heartBlend;
   final double heartPopT;
   final double heartBeatClock;
+  final double fireBlend;
+  final double firePopT;
+  final double fireClock;
   final double shockBlend;
   final double shockPopT;
   final double shockClock;
@@ -1043,9 +1095,11 @@ class _PiggyBank3DPainter extends CustomPainter {
     final isJoyful =
         mood == PigMood.happy ||
         mood == PigMood.ecstatic ||
-        mood == PigMood.heartEyes;
+        mood == PigMood.heartEyes ||
+        mood == PigMood.fireBlaze;
     final isCurious = mood == PigMood.curious;
     final heartbeat = heartBlend > 0.01 ? _heartbeatPulse(heartBeatClock) : 0.0;
+    final firePop = fireBlend > 0.01 ? _cartoonPopCurve(firePopT) : 0.0;
     final shockPop = shockBlend > 0.01 ? _cartoonPopCurve(shockPopT) : 0.0;
 
     double jumpY = 0.0;
@@ -1076,8 +1130,29 @@ class _PiggyBank3DPainter extends CustomPainter {
           scaleY -= 0.08 * damp;
           wiggleAngle = damp * 0.05;
         }
+      } else if (fireBlend > 0.35) {
+        // Heroic blazing ฿500 power-up crouch -> fiery explosion leap!
+        if (celebrateT < 0.16) {
+          final u = Curves.easeOut.transform(celebrateT / 0.16);
+          scaleX += 0.15 * u;
+          scaleY -= 0.14 * u;
+          jumpY = 8.5 * u;
+        } else if (celebrateT < 0.58) {
+          final u = (celebrateT - 0.16) / 0.42;
+          final arc = math.sin(u * math.pi);
+          jumpY = -32.0 * arc;
+          scaleX += 0.09 * arc;
+          scaleY += 0.12 * arc;
+          wiggleAngle = math.sin(u * math.pi * 4.0) * 0.075 * arc;
+        } else {
+          final u = (celebrateT - 0.58) / 0.42;
+          final damp = (1.0 - u) * math.sin(u * math.pi * 2.5);
+          scaleX += 0.075 * damp;
+          scaleY -= 0.07 * damp;
+          wiggleAngle = damp * 0.04;
+        }
       } else if (heartBlend > 0.35) {
-        // Blissful lovestruck ฿500 swooning float + joyful body swell
+        // Blissful lovestruck ฿100 swooning float + joyful body swell
         if (celebrateT < 0.15) {
           final u = Curves.easeOut.transform(celebrateT / 0.15);
           scaleX += 0.12 * u;
@@ -1134,6 +1209,16 @@ class _PiggyBank3DPainter extends CustomPainter {
       scaleY += swell * 0.88;
       wiggleAngle += math.sin(heartBeatClock * 2.8) * 0.055 * heartBlend;
       jumpY -= heartbeat * 5.0 * heartBlend;
+    }
+
+    // Continuous fiery battle-hype pulse while ฿500 Fire-Blaze is active
+    if (fireBlend > 0.01) {
+      final fireThrob = (math.sin(fireClock * 13.0) + 1.0) * 0.5;
+      final swell = (0.045 + fireThrob * 0.038 + (firePop - 1.0) * 0.12) * fireBlend;
+      scaleX += swell;
+      scaleY += swell * 0.96;
+      jumpY -= fireThrob * 4.0 * fireBlend;
+      shockTremorX += math.sin(fireClock * 44.0) * 1.1 * fireBlend;
     }
 
     // Continuous surreal balloon inflation & adrenaline shudder while Shocked-Rich is active
@@ -1203,6 +1288,18 @@ class _PiggyBank3DPainter extends CustomPainter {
 
     final bodyOrigin = baseCenter.translate(shockTremorX, jumpY);
 
+    // Low-FPS hand-drawn rainbow aura radiating behind the piggy on ≥฿1,000 shock!
+    if (shockBlend > 0.04) {
+      HandDrawnFx.drawRainbowAura(
+        canvas: canvas,
+        center: bodyOrigin + stretchShift,
+        radius: radius,
+        frame: HandDrawnFx.steppedFrame(shockClock, fps: 9.0),
+        alpha: shockBlend,
+        popScale: shockPop,
+      );
+    }
+
     // Cartoon shock radial burst lines behind the piggy during initial ≥฿1,000 shock
     if (shockBlend > 0.2 && shockPopT < 0.72) {
       _paintShockActionLines(
@@ -1211,6 +1308,18 @@ class _PiggyBank3DPainter extends CustomPainter {
         radius: radius,
         t: shockPopT / 0.72,
         alpha: shockBlend,
+      );
+    }
+
+    // Low-FPS hand-drawn roaring body flames behind the piggy on ฿500 Fire-Blaze!
+    if (fireBlend > 0.04) {
+      _paintBodyFlamesBack(
+        canvas: canvas,
+        origin: bodyOrigin + stretchShift,
+        radius: radius,
+        frame: HandDrawnFx.steppedFrame(fireClock, fps: 9.5),
+        alpha: fireBlend,
+        popScale: firePop,
       );
     }
 
@@ -1393,9 +1502,10 @@ class _PiggyBank3DPainter extends CustomPainter {
 
     // 10–13. True 3D Z-ordered Eyes, Mouth, Snout & Eyewear:
     // - Normally, eyes sit behind the protruding snout and eyewear.
-    // - During ฿500 3D heart-eyes or ≥฿1,000 bulging 3D "$" eyes, eyewear reacts
-    //   cartoon-style and the popping 3D eyes render proudly in front!
-    final hasPoppingSpecialEyes = shockBlend > 0.12 || heartBlend > 0.12;
+    // - During ฿100 3D heart-eyes, ฿500 blazing fire eyes, or ≥฿1,000 bulging
+    //   3D "$" eyes, eyewear reacts cartoon-style and special eyes render proudly in front!
+    final hasPoppingSpecialEyes =
+        shockBlend > 0.12 || fireBlend > 0.12 || heartBlend > 0.12;
     if (!hasPoppingSpecialEyes) {
       _paintEyes(
         canvas: canvas,
@@ -1470,6 +1580,18 @@ class _PiggyBank3DPainter extends CustomPainter {
 
     canvas.restore();
 
+    // Foreground roaring hand-drawn body flame licks framing the lower flanks on ฿500
+    if (fireBlend > 0.08) {
+      _paintBodyFlamesFront(
+        canvas: canvas,
+        origin: bodyOrigin + stretchShift,
+        radius: radius,
+        frame: HandDrawnFx.steppedFrame(fireClock, fps: 9.5),
+        alpha: fireBlend,
+        popScale: firePop,
+      );
+    }
+
     // 14. Ambient floating glossy mini-hearts aura while Heart-Eyes is active
     if (heartBlend > 0.15) {
       _paintFloatingLoveAura(
@@ -1501,6 +1623,112 @@ class _PiggyBank3DPainter extends CustomPainter {
         t: particleT,
       );
     }
+  }
+
+  void _paintBodyFlamesBack({
+    required Canvas canvas,
+    required Offset origin,
+    required double radius,
+    required int frame,
+    required double alpha,
+    required double popScale,
+  }) {
+    final s = popScale.clamp(0.15, 1.32);
+
+    canvas.save();
+    canvas.translate(origin.dx, origin.dy);
+    canvas.scale(s);
+
+    // Warm radiant fiery aura behind the pig's silhouette
+    final glowRect = Rect.fromCircle(center: Offset(0, -radius * 0.12), radius: radius * 1.75);
+    canvas.drawCircle(
+      Offset(0, -radius * 0.12),
+      radius * 1.75,
+      Paint()
+        ..shader = RadialGradient(
+          colors: <Color>[
+            const Color(0xFFFFB533).withValues(alpha: 0.44 * alpha),
+            const Color(0xFFFF4A3D).withValues(alpha: 0.24 * alpha),
+            Colors.transparent,
+          ],
+          stops: const <double>[0.0, 0.56, 1.0],
+        ).createShader(glowRect),
+    );
+
+    // Towering low-FPS hand-drawn flames roaring up behind crown, shoulders & flanks
+    const flameSpecs = <({double x, double y, double w, double h, double tilt})>[
+      (x: 0.0, y: -0.45, w: 0.86, h: 1.28, tilt: 0.02),
+      (x: -0.46, y: -0.32, w: 0.72, h: 1.18, tilt: -0.22),
+      (x: 0.46, y: -0.32, w: 0.72, h: 1.18, tilt: 0.22),
+      (x: -0.82, y: 0.02, w: 0.66, h: 1.06, tilt: -0.42),
+      (x: 0.82, y: 0.02, w: 0.66, h: 1.06, tilt: 0.42),
+      (x: -0.92, y: 0.42, w: 0.58, h: 0.88, tilt: -0.58),
+      (x: 0.92, y: 0.42, w: 0.58, h: 0.88, tilt: 0.58),
+      (x: -0.56, y: 0.62, w: 0.54, h: 0.78, tilt: -0.30),
+      (x: 0.56, y: 0.62, w: 0.54, h: 0.78, tilt: 0.30),
+    ];
+
+    for (var i = 0; i < flameSpecs.length; i++) {
+      final f = flameSpecs[i];
+      HandDrawnFx.drawFlameTongue(
+        canvas: canvas,
+        base: Offset(f.x * radius, f.y * radius),
+        width: f.w * radius,
+        height: f.h * radius,
+        frame: frame,
+        seed: 700 + i * 17,
+        angle: f.tilt,
+        alpha: alpha,
+        inkScale: 1.08,
+        showEmber: i.isEven,
+      );
+    }
+
+    canvas.restore();
+  }
+
+  void _paintBodyFlamesFront({
+    required Canvas canvas,
+    required Offset origin,
+    required double radius,
+    required int frame,
+    required double alpha,
+    required double popScale,
+  }) {
+    final s = popScale.clamp(0.15, 1.32);
+
+    canvas.save();
+    canvas.translate(origin.dx, origin.dy);
+    canvas.scale(s);
+
+    // Foreground crackling hand-drawn flame licks hugging the pig's lower sides
+    // so the pig looks truly engulfed in cartoon flames without blocking its face!
+    const frontSpecs = <({double x, double y, double w, double h, double tilt})>[
+      (x: -0.88, y: 0.50, w: 0.40, h: 0.62, tilt: -0.24),
+      (x: 0.88, y: 0.50, w: 0.40, h: 0.62, tilt: 0.24),
+      (x: -0.58, y: 0.76, w: 0.36, h: 0.50, tilt: -0.14),
+      (x: 0.58, y: 0.76, w: 0.36, h: 0.50, tilt: 0.14),
+      (x: -0.96, y: -0.05, w: 0.32, h: 0.48, tilt: -0.34),
+      (x: 0.96, y: -0.05, w: 0.32, h: 0.48, tilt: 0.34),
+    ];
+
+    for (var i = 0; i < frontSpecs.length; i++) {
+      final f = frontSpecs[i];
+      HandDrawnFx.drawFlameTongue(
+        canvas: canvas,
+        base: Offset(f.x * radius, f.y * radius),
+        width: f.w * radius,
+        height: f.h * radius,
+        frame: frame,
+        seed: 850 + i * 19,
+        angle: f.tilt,
+        alpha: alpha * 0.94,
+        inkScale: 1.05,
+        showEmber: true,
+      );
+    }
+
+    canvas.restore();
   }
 
   void _paintShockActionLines({
@@ -2315,11 +2543,14 @@ class _PiggyBank3DPainter extends CustomPainter {
   }) {
     // Surreal cartoon eyewear reactions:
     // - In shockedRich: glasses pop UP onto the forehead & tilt in disbelief!
+    // - In fireBlaze: glasses lift slightly so the blazing fire eyes roar clear!
     // - In heartEyes (sunglasses): slide slightly down so piggy peeks over shades with heart eyes!
-    final yOffset = -0.32 * shockBlend +
+    final yOffset = -0.32 * shockBlend -
+        0.18 * fireBlend +
         (eyewear == PigEyewear.sunglasses ? 0.15 * heartBlend : 0.0);
     final tiltAngle =
-        shockBlend * (0.12 + math.sin(shockClock * 20.0) * 0.05) -
+        shockBlend * (0.12 + math.sin(shockClock * 20.0) * 0.05) +
+        fireBlend * 0.05 -
         heartBlend * 0.04;
 
     final leftP = _project(
@@ -2598,7 +2829,20 @@ class _PiggyBank3DPainter extends CustomPainter {
       return;
     }
 
-    // Priority 2: ฿500 3D Glossy Sculpted Heart Eyes
+    // Priority 2: ฿500 Blazing Hand-Drawn Low-FPS Fire Eyes
+    if (fireBlend > 0.12) {
+      _paintFireEyes(
+        canvas: canvas,
+        origin: origin,
+        radius: radius,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        blend: fireBlend,
+      );
+      return;
+    }
+
+    // Priority 3: ฿100 3D Glossy Sculpted Heart Eyes
     if (heartBlend > 0.12) {
       _paintHeartEyes3D(
         canvas: canvas,
@@ -2721,7 +2965,43 @@ class _PiggyBank3DPainter extends CustomPainter {
     }
   }
 
-  /// Renders lush 3D-extruded glossy ruby-pink heart eyes for ฿500 deposits.
+  /// Renders blazing low-FPS hand-drawn fire eyes with thick uneven ink outlines
+  /// and fierce comic brows for ฿500 deposits.
+  void _paintFireEyes({
+    required Canvas canvas,
+    required Offset origin,
+    required double radius,
+    required double yawAngle,
+    required double pitchAngle,
+    required double blend,
+  }) {
+    final popScale = _cartoonPopCurve(firePopT).clamp(0.15, 1.38);
+    final frame = HandDrawnFx.steppedFrame(fireClock, fps: 9.5);
+
+    for (final sign in const <double>[-1.0, 1.0]) {
+      final p = _project(
+        x: sign * 0.37,
+        y: -0.17,
+        z: 0.78,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        radius: radius,
+        origin: origin,
+      );
+      final eyeR = radius * 0.148 * p.scale * popScale * blend;
+      HandDrawnFx.drawFireEye(
+        canvas: canvas,
+        center: p.offset,
+        radius: eyeR,
+        sideSign: sign,
+        frame: frame,
+        seed: sign < 0 ? 41 : 73,
+        alpha: blend,
+      );
+    }
+  }
+
+  /// Renders lush 3D-extruded glossy ruby-pink heart eyes for ฿100 deposits.
   void _paintHeartEyes3D({
     required Canvas canvas,
     required Offset origin,
@@ -3371,8 +3651,8 @@ class _PiggyBank3DPainter extends CustomPainter {
         Paint()..color = const Color(0xFFFF88B5),
       );
       canvas.restore();
-    } else if (isJoyful || heartBlend > 0.12) {
-      final extraSmile = 1.0 + heartBlend * 0.18;
+    } else if (isJoyful || heartBlend > 0.12 || fireBlend > 0.12) {
+      final extraSmile = 1.0 + heartBlend * 0.18 + fireBlend * 0.24;
       final smilePath = Path()
         ..moveTo(p.offset.dx - w * 0.95 * extraSmile, p.offset.dy - h * 0.15)
         ..quadraticBezierTo(

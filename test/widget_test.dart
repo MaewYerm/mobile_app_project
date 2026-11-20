@@ -61,6 +61,7 @@ void main() {
       'money_note_50',
       'money_note_100',
       'money_note_500',
+      'money_note_1000',
       'money_cash_check',
     ]) {
       expect(find.byKey(Key(id)), findsOneWidget);
@@ -148,6 +149,7 @@ void main() {
 
     final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
     expect(pigWidget.celebrationVersion, 2);
+    expect(pigWidget.mood, PigMood.heartEyes);
     expect(pigWidget.cheerMessage, isNotNull);
 
     // Open history sheet and verify records appear
@@ -156,7 +158,7 @@ void main() {
     expect(find.text('หยอดแบงค์ ฿100'), findsOneWidget);
     expect(find.text('หยอดเหรียญ ฿10'), findsOneWidget);
 
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets(
@@ -183,7 +185,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+    // >= ฿1,000 uses the 1600ms cinematic swoop flyby animation
+    await tester.pump(const Duration(milliseconds: 1650));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 420));
 
@@ -232,7 +235,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 1650));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 420));
 
@@ -251,7 +254,7 @@ void main() {
     expect(goldPig.customization.skin, PigSkin.gold);
     expect(goldPig.customization.eyewear, PigEyewear.cuteGlasses);
 
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 8));
   });
 
   testWidgets('Responsive mobile layout renders cleanly with zero overflow',
@@ -265,6 +268,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('money_note_20')), findsOneWidget);
+    expect(find.byKey(const Key('money_note_50')), findsOneWidget);
+    expect(find.byKey(const Key('money_note_100')), findsOneWidget);
+    expect(find.byKey(const Key('money_note_500')), findsOneWidget);
+    expect(find.byKey(const Key('money_note_1000')), findsOneWidget);
     expect(find.byKey(const Key('money_cash_check')), findsOneWidget);
     expect(find.byKey(const Key('music_toggle_button')), findsOneWidget);
     expect(find.byKey(const Key('wardrobe_button')), findsOneWidget);
@@ -328,7 +336,7 @@ void main() {
     expect(data.lengthInBytes, greaterThan(1000000));
   });
 
-  testWidgets('Depositing ฿500 triggers 3D heart-eyes emotion smoothly',
+  testWidgets('Depositing ฿100 triggers 3D heart-eyes emotion smoothly',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -340,13 +348,14 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byKey(const Key('money_note_500')));
+    await tester.tap(find.byKey(const Key('money_note_100')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
 
     final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
     expect(pigWidget.mood, PigMood.heartEyes);
+    expect(find.byKey(const Key('fire_edge_overlay_active')), findsNothing);
     expect(find.byKey(const Key('money_rain_backdrop_active')), findsNothing);
 
     // Pump across heartbeat and floating mini-hearts animation frames
@@ -365,7 +374,7 @@ void main() {
   });
 
   testWidgets(
-      'Depositing ฿1,000 triggers shocked 3D dollar eyes and fading money rain',
+      'Depositing ฿500 triggers hand-drawn fire eyes, body flames, and screen-edge fire',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -377,39 +386,134 @@ void main() {
     );
     await tester.pump();
 
-    // Open Cash Check dialog and deposit ฿1,000
-    await tester.tap(find.byKey(const Key('money_cash_check')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(
-      find.byKey(const Key('cash_check_amount_input')),
-      '1000',
-    );
-    await tester.tap(find.byKey(const Key('cash_check_submit_button')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byKey(const Key('money_note_500')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
 
     final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
-    expect(pigWidget.mood, PigMood.shockedRich);
-    expect(find.byKey(const Key('money_rain_backdrop_active')), findsOneWidget);
+    expect(pigWidget.mood, PigMood.fireBlaze);
+    expect(find.byKey(const Key('fire_edge_overlay_active')), findsOneWidget);
+    expect(find.byKey(const Key('money_rain_backdrop_active')), findsNothing);
 
-    // Pump through shock bulge, 3D "$" spin, and background money rain frames
+    // Pump across low-FPS stepped hand-drawn flame keyframes
     for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 140));
     }
     expect(tester.takeException(), isNull);
 
-    // Wait for shock mood and 5.4s money rain fade-out to complete cleanly
-    await tester.pump(const Duration(seconds: 4));
+    // Wait for fire mood & 3.5s screen-edge flames to settle cleanly
+    await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 500));
     expect(
       tester.widget<PiggyBank3D>(find.byType(PiggyBank3D)).mood,
       PigMood.idle,
     );
+    expect(find.byKey(const Key('fire_edge_overlay_active')), findsNothing);
+  });
+
+  testWidgets(
+      'Depositing ฿1,000 triggers cinematic blur flyby, rainbow aura, 3D dollar eyes, and floor-piling money rain',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    // Tap the ฿1,000 banknote directly to launch cinematic slow-mo flyby
+    await tester.tap(find.byKey(const Key('money_note_1000')));
+    await tester.pump();
+
+    // Mid-flyby (~560ms): blurred depth-of-field backdrop is active while giant bill swoops past
+    await tester.pump(const Duration(milliseconds: 560));
+    expect(find.byKey(const Key('cinematic_drop_blur')), findsOneWidget);
+    expect(find.text('฿0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Late swoop (~1420ms total): blur clears cleanly right before coin-slot plunge
+    await tester.pump(const Duration(milliseconds: 860));
+    expect(find.byKey(const Key('cinematic_drop_blur')), findsNothing);
+
+    // Finish plunge (~1700ms total): deposit lands -> shocked dollar eyes + rainbow aura + grand money rain
+    await tester.pump(const Duration(milliseconds: 280));
+    await tester.pump();
+    // Let SavingsHeader rolling counter animate to ฿1,000
+    await tester.pump(const Duration(milliseconds: 450));
+
+    expect(find.text('฿1,000'), findsOneWidget);
+    final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
+    expect(pigWidget.mood, PigMood.shockedRich);
+    expect(find.byKey(const Key('money_rain_backdrop_active')), findsOneWidget);
+    expect(find.byKey(const Key('fire_edge_overlay_active')), findsNothing);
+
+    // Pump across rainbow aura, shock bulge, 3D "$" spin, falling bills, and floor pile landing
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(tester.takeException(), isNull);
+
+    // At ~5.45s into the 7.8s rain, cash pile should still be resting visibly on the floor
+    await tester.pump(const Duration(milliseconds: 2000));
+    expect(find.byKey(const Key('money_rain_backdrop_active')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // After 8s total, shock mood and floor cash pile finish dissolving cleanly
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      tester.widget<PiggyBank3D>(find.byType(PiggyBank3D)).mood,
+      PigMood.idle,
+    );
     expect(find.byKey(const Key('money_rain_backdrop_active')), findsNothing);
+  });
+
+  testWidgets(
+      'Cash check >= ฿1,000 also triggers cinematic blur flyby and shocked rich emotion',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('money_cash_check')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(
+      find.byKey(const Key('cash_check_amount_input')),
+      '2500',
+    );
+    await tester.tap(find.byKey(const Key('cash_check_submit_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+
+    // Verify slow-mo blur appears on compact portrait mobile too
+    await tester.pump(const Duration(milliseconds: 560));
+    expect(find.byKey(const Key('cinematic_drop_blur')), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1150));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    expect(find.text('฿2,500'), findsOneWidget);
+    expect(
+      tester.widget<PiggyBank3D>(find.byType(PiggyBank3D)).mood,
+      PigMood.shockedRich,
+    );
+    expect(find.byKey(const Key('money_rain_backdrop_active')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pump(const Duration(seconds: 8));
   });
 
   testWidgets('Long-pressing and pulling piggy stretches and snaps back elastically',

@@ -12,10 +12,13 @@ enum PigMood {
   /// Extra celebratory reaction for mid banknotes or reaching the goal.
   ecstatic,
 
-  /// Adoring 3D heart-eyes reaction when depositing ฿500 (฿500–฿999).
+  /// Adoring 3D heart-eyes reaction when depositing ฿100 (฿100–฿499).
   heartEyes,
 
-  /// Cartoon bulging 3D "$" eyes & inflated shock when depositing >= ฿1,000.
+  /// Blazing low-FPS hand-drawn fire eyes & body flames when depositing ฿500 (฿500–฿999).
+  fireBlaze,
+
+  /// Cartoon bulging 3D "$" eyes, rainbow aura & inflated shock when depositing >= ฿1,000.
   shockedRich,
 
   /// Playful squishy reaction while being stretched like rubber.

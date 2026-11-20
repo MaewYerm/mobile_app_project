@@ -47,15 +47,21 @@ class PocketPigViewModel extends ChangeNotifier {
   ];
 
   static const List<String> _heartEyesCheers = <String>[
-    'เลิฟเลยยย! แบงค์ ฿500 สุดปัง 💖😍',
+    'เลิฟเลยยย! แบงค์ ฿100 สุดปัง 💖😍',
     'หัวใจพองโต! ออมเก่งมากเลยน้า 💗✨',
     'รักที่สุดเลยย น้องหมูปลื้มสุดๆ 🐷💞',
   ];
 
+  static const List<String> _fireBlazeCheers = <String>[
+    'ไฟลุกแล้ววว!! แบงค์ ฿500 โคตรเดือด 🔥🐷',
+    'ร้อนแรงเกินต้าน!! ตาลุกเป็นไฟแล้ว 🔥✨',
+    'พุ่งทะยาน!! ออมเก่งไฟลุกโชนเลย 🐷🔥🔥',
+  ];
+
   static const List<String> _shockedRichCheers = <String>[
     'โอ้โห!! ตาโตเป็น \$ เลย รวยแล้วว 💸😳',
-    'ว้าววว เงินก้อนโต! ฝนเงินตกแล้ว 💵✨',
-    'ช็อกก!! กระปุกพองแทบระเบิดเลย 🐷💲',
+    'ว้าววว แบงค์พันมาแล้ว! ฝนเงินตกเต็มพื้น 💵🌈',
+    'ช็อกก!! ออร่ารุ้งพุ่ง กระปุกแทบระเบิด 🐷💲',
   ];
 
   static const List<String> _stretchCheers = <String>[
@@ -74,6 +80,7 @@ class PocketPigViewModel extends ChangeNotifier {
   String? _cheerMessage;
   int _celebrationVersion = 0;
   int _petVersion = 0;
+  int _fireEdgeVersion = 0;
   int _moneyRainVersion = 0;
   int _cheerIndex = 0;
   bool _hasNewUnlock = false;
@@ -139,6 +146,7 @@ class PocketPigViewModel extends ChangeNotifier {
   String? get cheerMessage => _cheerMessage;
   int get celebrationVersion => _celebrationVersion;
   int get petVersion => _petVersion;
+  int get fireEdgeVersion => _fireEdgeVersion;
   int get moneyRainVersion => _moneyRainVersion;
 
   /// Updates the currently hovered coin, banknote, or cash check so the 3D
@@ -185,11 +193,20 @@ class PocketPigViewModel extends ChangeNotifier {
       _moneyRainVersion++;
       _cheerMessage = unlockAnnouncement ??
           (justReachedGoal
-              ? 'ถึงเป้าหมายแล้ว! เย้ๆ 🎉💸'
+              ? 'ถึงเป้าหมายแล้ว! เย้ๆ 🎉💸🌈'
               : _shockedRichCheers[_cheerIndex % _shockedRichCheers.length]);
-      moodDuration = const Duration(milliseconds: 3600);
-      bubbleDuration = const Duration(milliseconds: 3800);
+      moodDuration = const Duration(milliseconds: 4200);
+      bubbleDuration = const Duration(milliseconds: 4400);
     } else if (item.value >= 500) {
+      _mood = PigMood.fireBlaze;
+      _fireEdgeVersion++;
+      _cheerMessage = unlockAnnouncement ??
+          (justReachedGoal
+              ? 'ถึงเป้าหมายแล้ว! ไฟลุกเลย 🔥🎉'
+              : _fireBlazeCheers[_cheerIndex % _fireBlazeCheers.length]);
+      moodDuration = const Duration(milliseconds: 3300);
+      bubbleDuration = const Duration(milliseconds: 3500);
+    } else if (item.value >= 100) {
       _mood = PigMood.heartEyes;
       _cheerMessage = unlockAnnouncement ??
           (justReachedGoal
@@ -207,9 +224,6 @@ class PocketPigViewModel extends ChangeNotifier {
       _mood = PigMood.ecstatic;
       _cheerMessage =
           _cashCheckCheers[_cheerIndex % _cashCheckCheers.length];
-    } else if (item.isBanknote && item.value >= 100) {
-      _mood = PigMood.ecstatic;
-      _cheerMessage = _banknoteCheers[_cheerIndex % _banknoteCheers.length];
     } else if (item.isBanknote) {
       _mood = PigMood.happy;
       _cheerMessage = _banknoteCheers[_cheerIndex % _banknoteCheers.length];
@@ -364,7 +378,9 @@ class PocketPigViewModel extends ChangeNotifier {
     if (pullRatio < 0.14) {
       return;
     }
-    if (_mood != PigMood.heartEyes && _mood != PigMood.shockedRich) {
+    if (_mood != PigMood.heartEyes &&
+        _mood != PigMood.fireBlaze &&
+        _mood != PigMood.shockedRich) {
       _mood = PigMood.happy;
       _cheerMessage = _stretchCheers[_cheerIndex % _stretchCheers.length];
       _cheerIndex++;

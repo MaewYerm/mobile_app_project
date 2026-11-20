@@ -7,6 +7,7 @@ import '../../../../domain/models/money_item.dart';
 import '../../../core/theme/pocket_pig_theme.dart';
 import '../view_models/pocket_pig_view_model.dart';
 import 'widgets/cash_check_dialog.dart';
+import 'widgets/fire_edge_overlay.dart';
 import 'widgets/floating_money_item.dart';
 import 'widgets/flying_money_overlay.dart';
 import 'widgets/history_sheet.dart';
@@ -105,10 +106,17 @@ class _PocketPigScreenState extends State<PocketPigScreen>
     final startLocal = stageBox.globalToLocal(globalCenter);
     final slotGlobal = slotBox.localToGlobal(slotBox.size.center(Offset.zero));
     final slotLocal = stageBox.globalToLocal(slotGlobal);
+    final isCinematic = item.value >= 1000;
+
+    if (isCinematic) {
+      HapticFeedback.mediumImpact();
+    }
 
     final controller = AnimationController(
       vsync: this,
-      duration: Duration(milliseconds: item.isCoin ? 470 : 540),
+      duration: Duration(
+        milliseconds: isCinematic ? 1600 : (item.isCoin ? 470 : 540),
+      ),
     );
 
     final drop = FlyingMoneyDrop(
@@ -118,12 +126,17 @@ class _PocketPigScreenState extends State<PocketPigScreen>
       slotTarget: slotLocal,
       width: width,
       height: height,
+      stageSize: stageBox.size,
       controller: controller,
     );
 
     controller.addStatusListener((AnimationStatus status) {
       if (status == AnimationStatus.completed) {
-        HapticFeedback.mediumImpact();
+        if (isCinematic) {
+          HapticFeedback.heavyImpact();
+        } else {
+          HapticFeedback.mediumImpact();
+        }
         widget.viewModel.completeDeposit(item);
         if (mounted) {
           setState(() {
@@ -172,13 +185,16 @@ class _PocketPigScreenState extends State<PocketPigScreen>
         builder: (BuildContext context, BoxConstraints constraints) {
           final isCompact = constraints.maxWidth < 560;
           final isShort = constraints.maxHeight < 680;
+          final availableWidth =
+              math.min(constraints.maxWidth, 900.0) - (isCompact ? 28.0 : 56.0);
           final maxContentWidth = math.min(constraints.maxWidth - 36, 800.0);
 
+          final upperGap = isCompact ? 2.0 : 8.0;
           final noteW = isCompact
-              ? ((maxContentWidth - 56) / 4).clamp(62.0, 90.0)
-              : ((maxContentWidth - 104) / 5).clamp(72.0, 102.0);
-          final noteH = noteW * 0.58;
-          final checkW = isCompact ? 132.0 : (noteW * 1.12).clamp(90.0, 118.0);
+              ? ((availableWidth - 52.0) / 5.0).clamp(48.0, 82.0)
+              : ((availableWidth - 104.0) / 6.18).clamp(58.0, 96.0);
+          final noteH = noteW * (isCompact ? 0.64 : 0.58);
+          final checkW = isCompact ? 132.0 : (noteW * 1.12).clamp(66.0, 112.0);
           final checkH = isCompact ? 48.0 : noteH;
           final coinSize = ((maxContentWidth - 64) / 4).clamp(50.0, 66.0);
 
@@ -295,7 +311,7 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                                   heightForItem: (MoneyItem item) =>
                                       item.isCashCheck ? checkH : noteH,
                                   arcDrop: isShort ? 6 : 13,
-                                  gap: isCompact ? 6 : 14,
+                                  gap: upperGap,
                                   onHoverChanged: (
                                     MoneyItem item,
                                     bool isHovering,
@@ -393,8 +409,25 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                   ),
                 ),
 
-                // Parabolic drop-into-slot flying coins, banknotes & cash checks
-                FlyingMoneyOverlay(drops: _activeDrops),
+                // Hand-drawn low-FPS blazing border flames framing screen edges on ฿500
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ListenableBuilder(
+                      listenable: widget.viewModel,
+                      builder: (BuildContext context, Widget? child) {
+                        return FireEdgeOverlay(
+                          triggerVersion: widget.viewModel.fireEdgeVersion,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+
+                // Parabolic & cinematic >= ฿1,000 flyby drops into the piggy slot
+                if (_activeDrops.isNotEmpty)
+                  Positioned.fill(
+                    child: FlyingMoneyOverlay(drops: _activeDrops),
+                  ),
               ],
             ),
           );

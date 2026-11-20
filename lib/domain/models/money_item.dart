@@ -172,6 +172,17 @@ class MoneyItem {
       phaseOffset: 4.9,
       restingTilt: 0.06,
     ),
+    MoneyItem(
+      id: 'note_1000',
+      value: 1000,
+      label: '฿1,000',
+      kind: MoneyKind.banknote,
+      primaryColor: Color(0xFF1D966B),
+      secondaryColor: Color(0xFF0E5E44),
+      accentColor: Color(0xFFFFF2BC),
+      phaseOffset: 6.1,
+      restingTilt: 0.08,
+    ),
   ];
 }
 

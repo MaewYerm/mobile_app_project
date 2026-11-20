@@ -382,24 +382,25 @@ class _BanknotePainter extends CustomPainter {
     canvas.drawPath(sheenPath, sheenPaint);
     canvas.restore();
 
-    // Minimalist rounded inner border frame
+    // Minimalist rounded inner border frame (extra luminous gold trim for ฿1,000+)
+    final isGrandNote = item.value >= 1000;
     final innerFrame = RRect.fromRectAndRadius(
       bodyRect.deflate(5),
       const Radius.circular(11.5),
     );
     final framePaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.25
-      ..color = item.accentColor.withValues(alpha: 0.65);
+      ..strokeWidth = isGrandNote ? 1.55 : 1.25
+      ..color = item.accentColor.withValues(alpha: isGrandNote ? 0.85 : 0.65);
     canvas.drawRRect(innerFrame, framePaint);
 
     // Cute miniature piggy-coin seal medallion on the left side
-    final emblemCenter = Offset(bodyRect.width * 0.24, bodyRect.height * 0.50);
-    final emblemRadius = bodyRect.height * 0.24;
+    final emblemCenter = Offset(bodyRect.width * 0.22, bodyRect.height * 0.50);
+    final emblemRadius = bodyRect.height * 0.23;
     canvas.drawCircle(
       emblemCenter,
       emblemRadius,
-      Paint()..color = item.accentColor.withValues(alpha: 0.24),
+      Paint()..color = item.accentColor.withValues(alpha: isGrandNote ? 0.34 : 0.24),
     );
     canvas.drawOval(
       Rect.fromCenter(
@@ -407,7 +408,7 @@ class _BanknotePainter extends CustomPainter {
         width: emblemRadius * 1.15,
         height: emblemRadius * 0.82,
       ),
-      Paint()..color = item.accentColor.withValues(alpha: 0.85),
+      Paint()..color = item.accentColor.withValues(alpha: isGrandNote ? 0.94 : 0.85),
     );
     final nostrilPaint = Paint()..color = item.secondaryColor;
     canvas.drawOval(
@@ -427,39 +428,52 @@ class _BanknotePainter extends CustomPainter {
       nostrilPaint,
     );
 
-    // Outer subtle white highlight stroke
+    // Outer subtle white/gold highlight stroke
     canvas.drawRRect(
       RRect.fromRectAndRadius(bodyRect.deflate(0.6), cornerRadius),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = Colors.white.withValues(alpha: isHovered ? 0.72 : 0.45),
+        ..strokeWidth = isGrandNote ? 1.45 : 1.2
+        ..color = (isGrandNote ? item.accentColor : Colors.white).withValues(
+          alpha: isHovered ? 0.82 : 0.52,
+        ),
     );
 
-    // Crisp denomination text
-    final fontSize = (bodyRect.height * 0.38).clamp(14.0, 20.0);
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: item.label,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: FontWeight.w900,
-          color: Colors.white,
-          letterSpacing: -0.4,
-          shadows: const <Shadow>[
-            Shadow(
-              color: Color(0x360C4A2F),
-              offset: Offset(0, 1.5),
-              blurRadius: 3,
-            ),
-          ],
+    // Crisp denomination text auto-fitted cleanly inside the right panel
+    final baseFontSize = (bodyRect.height * 0.38).clamp(11.5, 20.0);
+    final maxTextWidth = bodyRect.width * 0.56;
+    TextPainter buildTextPainter(double size) {
+      return TextPainter(
+        text: TextSpan(
+          text: item.label,
+          style: TextStyle(
+            fontSize: size,
+            fontWeight: FontWeight.w900,
+            color: isGrandNote ? const Color(0xFFFFFCEB) : Colors.white,
+            letterSpacing: item.label.length >= 6 ? -0.6 : -0.4,
+            shadows: const <Shadow>[
+              Shadow(
+                color: Color(0x420A4229),
+                offset: Offset(0, 1.5),
+                blurRadius: 3,
+              ),
+            ],
+          ),
         ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+    }
+
+    var textPainter = buildTextPainter(baseFontSize);
+    if (textPainter.width > maxTextWidth && textPainter.width > 0) {
+      final fittedSize =
+          (baseFontSize * (maxTextWidth / textPainter.width)).clamp(9.5, baseFontSize);
+      textPainter = buildTextPainter(fittedSize);
+    }
 
     final textOffset = Offset(
-      bodyRect.width * 0.65 - textPainter.width / 2,
+      bodyRect.width * 0.64 - textPainter.width / 2,
       bodyRect.height * 0.50 - textPainter.height / 2,
     );
     textPainter.paint(canvas, textOffset);
