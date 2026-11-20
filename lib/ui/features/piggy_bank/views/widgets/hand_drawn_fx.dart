@@ -90,9 +90,162 @@ abstract final class HandDrawnFx {
       ..close();
   }
 
-  /// Paints one hand-drawn low-FPS flame tongue with uneven thick comic ink
-  /// outline, 3-band cel-shaded fire layers, and occasional detached inked
-  /// ember droplets flicking off the tip.
+  /// Builds an authentic multi-forked flame silhouette (`มีแฉกแบบไฟปกติ`)
+  /// rising upward from `(0, 0)` to `(tipX, -height)`, with asymmetric left &
+  /// right licking side prongs, carved flame notches, and a whipping S-curved
+  /// central tip driven by discrete stepped low-FPS keyframes.
+  static Path _buildJaggedFlamePath({
+    required double width,
+    required double height,
+    required double phase,
+    required double n1,
+    required double n2,
+    required double n3,
+    required double n4,
+    required bool richProngs,
+  }) {
+    final hw = width * 0.5;
+    final h = height;
+
+    // Rising asymmetric wave phases so left and right flame licks crawl upward alternately
+    final leftWave = math.sin(((phase) % (math.pi * 2.0)) * 0.5).abs();
+    final rightWave = math.sin(((phase + math.pi * 0.92) % (math.pi * 2.0)) * 0.5).abs();
+
+    final mainWhip = hw * (0.36 * math.sin(phase * 0.82) + 0.22 * n3);
+
+    // Left main side prong (แฉกซ้าย) + carved concave flame valley
+    final leftTipY = -h * (0.40 + leftWave * 0.20 + n1 * 0.04).clamp(0.32, 0.64);
+    final leftTipX = -hw * (1.02 + leftWave * 0.24 + n2 * 0.07);
+    final leftNotchY = (leftTipY + h * 0.11).clamp(-h * 0.56, -h * 0.24);
+    final leftNotchX = -hw * (0.46 + n3 * 0.08);
+
+    // Right main side prong (แฉกขวา) + carved concave flame valley
+    final rightTipY = -h * (0.42 + rightWave * 0.20 + n4 * 0.04).clamp(0.34, 0.66);
+    final rightTipX = hw * (1.00 + rightWave * 0.24 + n1 * 0.07);
+    final rightNotchY = (rightTipY + h * 0.11).clamp(-h * 0.58, -h * 0.26);
+    final rightNotchX = hw * (0.46 - n2 * 0.08);
+
+    final path = Path()
+      ..moveTo(0, 0)
+      // Bottom-left rounded base sweeping outward to the left prong tip
+      ..cubicTo(
+        -hw * 0.78,
+        -h * 0.01,
+        -hw * 1.12,
+        -h * 0.18,
+        leftTipX,
+        leftTipY,
+      )
+      // Sharp outer-to-inner dip carving the left flame notch
+      ..quadraticBezierTo(
+        leftTipX * 0.68,
+        leftTipY + h * 0.08,
+        leftNotchX,
+        leftNotchY,
+      );
+
+    if (richProngs) {
+      // Secondary upper-left flame lick stepping up toward the main crown
+      final lUpTipY = -h * (0.74 + n2 * 0.05).clamp(0.66, 0.82);
+      final lUpTipX = -hw * (0.64 + n1 * 0.10) + mainWhip * 0.30;
+      final lUpNotchY = lUpTipY + h * 0.08;
+      final lUpNotchX = -hw * 0.24 + mainWhip * 0.38;
+
+      path
+        ..quadraticBezierTo(
+          -hw * 0.74 + mainWhip * 0.18,
+          (leftNotchY + lUpTipY) * 0.52,
+          lUpTipX,
+          lUpTipY,
+        )
+        ..quadraticBezierTo(
+          (lUpTipX + lUpNotchX) * 0.55,
+          lUpTipY + h * 0.06,
+          lUpNotchX,
+          lUpNotchY,
+        )
+        // Whipping S-curve up to the tall pointed central crown
+        ..cubicTo(
+          -hw * 0.26 + mainWhip * 0.55,
+          -h * 0.84,
+          mainWhip * 0.90 - hw * 0.08,
+          -h * 0.94,
+          mainWhip,
+          -h,
+        );
+
+      // Descending S-curve into an asymmetric upper-right flame lick
+      final rUpNotchY = -h * (0.66 + n4 * 0.05).clamp(0.58, 0.74);
+      final rUpNotchX = hw * 0.26 + mainWhip * 0.36;
+      final rUpTipY = (rUpNotchY - h * 0.11).clamp(-h * 0.84, -h * 0.68);
+      final rUpTipX = hw * (0.68 + n3 * 0.10) + mainWhip * 0.26;
+
+      path
+        ..cubicTo(
+          mainWhip * 0.86 + hw * 0.16,
+          -h * 0.90,
+          hw * 0.34 + mainWhip * 0.44,
+          -h * 0.76,
+          rUpNotchX,
+          rUpNotchY,
+        )
+        ..quadraticBezierTo(
+          (rUpNotchX + rUpTipX) * 0.52,
+          rUpNotchY - h * 0.04,
+          rUpTipX,
+          rUpTipY,
+        )
+        ..quadraticBezierTo(
+          hw * 0.72 + mainWhip * 0.14,
+          (rUpTipY + rightNotchY) * 0.50,
+          rightNotchX,
+          rightNotchY,
+        );
+    } else {
+      // Crisp 3-prong trident fire silhouette (ideal for inner hot core)
+      path
+        ..cubicTo(
+          -hw * 0.42 + mainWhip * 0.35,
+          -h * 0.64,
+          mainWhip * 0.85 - hw * 0.12,
+          -h * 0.86,
+          mainWhip,
+          -h,
+        )
+        ..cubicTo(
+          mainWhip * 0.85 + hw * 0.16,
+          -h * 0.84,
+          hw * 0.44 + mainWhip * 0.32,
+          -h * 0.62,
+          rightNotchX,
+          rightNotchY,
+        );
+    }
+
+    // Kick outward into the right side prong, then curve smoothly down to base
+    path
+      ..quadraticBezierTo(
+        rightTipX * 0.68,
+        rightTipY + h * 0.08,
+        rightTipX,
+        rightTipY,
+      )
+      ..cubicTo(
+        hw * 1.12,
+        -h * 0.18,
+        hw * 0.78,
+        -h * 0.01,
+        0,
+        0,
+      )
+      ..close();
+
+    return path;
+  }
+
+  /// Paints one hand-drawn low-FPS multi-forked flame cluster (`มีแฉกแบบไฟปกติ`)
+  /// preserving the signature thick, uneven comic brush-pen outline, 3-band
+  /// cel-shaded fire layers, and detached inked ember droplets rising from tips.
   static void drawFlameTongue({
     required Canvas canvas,
     required Offset base,
@@ -115,21 +268,16 @@ abstract final class HandDrawnFx {
     final n3 = noise(frame, seed * 13 + 9);
     final n4 = noise(frame, seed * 13 + 17);
 
-    final h = height * (0.86 + (n1 + 1.0) * 0.16);
-    final w = width * (0.90 + (n2 + 1.0) * 0.11);
-    final tipLean = w * 0.42 * n3;
-    final midBend = w * 0.28 * n4;
+    // Rising discrete stepped phase so flame licks visibly crawl upward at low FPS
+    final phase = frame * 0.68 + seed * 1.37;
+    final h = height * (0.88 + (n1 + 1.0) * 0.14);
+    final w = width * (0.92 + (n2 + 1.0) * 0.10);
 
-    // Deliberately uneven brush-pen line weight (thicker on one side & base, crisp thin tip)
-    final baseInk = (w * 0.13 * inkScale).clamp(2.2, 7.2);
+    // Signature uneven thick-and-thin brush-pen comic ink weight (ลายเส้นเดิม!)
+    final baseInk = (w * 0.115 * inkScale).clamp(2.2, 6.8);
     final swapWeight = (frame + seed).isEven;
-    final leftThick = baseInk * (swapWeight ? 1.55 : 0.65);
-    final rightThick = baseInk * (swapWeight ? 0.62 : 1.50);
-    final topThick = baseInk * 0.55;
-    final baseThick = baseInk * 1.35;
-
-    final leftBellyY = 0.46 + n2 * 0.09;
-    final rightBellyY = 0.44 - n3 * 0.09;
+    final shiftX = (swapWeight ? -1.0 : 1.0) * baseInk * 0.46;
+    final shiftY = baseInk * 0.40;
 
     canvas.save();
     canvas.translate(base.dx, base.dy);
@@ -137,37 +285,47 @@ abstract final class HandDrawnFx {
       canvas.rotate(angle);
     }
 
-    // 1. Thick uneven dark-plum hand-inked outer contour
-    final inkPath = _buildFlamePath(
+    final outerPath = _buildJaggedFlamePath(
       width: w,
       height: h,
-      tipLean: tipLean * 1.04,
-      midBend: midBend,
-      leftExpand: leftThick,
-      rightExpand: rightThick,
-      topExpand: topThick,
-      baseExpand: baseThick,
-      leftBellyY: leftBellyY,
-      rightBellyY: rightBellyY,
-    );
-    canvas.drawPath(
-      inkPath,
-      Paint()..color = inkColor.withValues(alpha: alpha * 0.96),
+      phase: phase,
+      n1: n1,
+      n2: n2,
+      n3: n3,
+      n4: n4,
+      richProngs: true,
     );
 
-    // 2. Outer blazing vermilion-coral cel fill
-    final outerPath = _buildFlamePath(
-      width: w,
-      height: h,
-      tipLean: tipLean,
-      midBend: midBend,
-      leftExpand: 0,
-      rightExpand: 0,
-      topExpand: 0,
-      baseExpand: 0,
-      leftBellyY: leftBellyY,
-      rightBellyY: rightBellyY,
+    // 1. Signature uneven thick dark-plum comic ink contour wrapping every fork & notch:
+    //    - Base crisp stroke wraps all tips cleanly
+    //    - Offset heavier stroke + fill creates authentic thick/thin brush weight!
+    canvas.drawPath(
+      outerPath,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = baseInk * 1.45
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
+        ..color = inkColor.withValues(alpha: alpha * 0.96),
     );
+    canvas.save();
+    canvas.translate(shiftX, shiftY);
+    canvas.drawPath(
+      outerPath,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = baseInk * 2.15
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
+        ..color = inkColor.withValues(alpha: alpha * 0.96),
+    );
+    canvas.drawPath(
+      outerPath,
+      Paint()..color = inkColor.withValues(alpha: alpha * 0.96),
+    );
+    canvas.restore();
+
+    // 2. Outer blazing vermilion-coral cel fill (multi-forked)
     canvas.drawPath(
       outerPath,
       Paint()
@@ -177,53 +335,56 @@ abstract final class HandDrawnFx {
             .withValues(alpha: alpha),
     );
 
-    // 3. Mid tangerine-amber cel tongue
-    final midPath = _buildFlamePath(
-      width: w * 0.72,
-      height: h * 0.76,
-      tipLean: tipLean * 0.68 - w * 0.04 * n2,
-      midBend: midBend * 0.75,
-      leftExpand: 0,
-      rightExpand: 0,
-      topExpand: 0,
-      baseExpand: -baseInk * 0.15,
-      leftBellyY: 0.42 + n3 * 0.06,
-      rightBellyY: 0.46 - n2 * 0.06,
+    // 3. Mid tangerine-amber cel layer following the same forked licking silhouette
+    final midPath = _buildJaggedFlamePath(
+      width: w * 0.74,
+      height: h * 0.77,
+      phase: phase - 0.12,
+      n1: n1 * 0.85,
+      n2: n2 * 0.85,
+      n3: n3 * 0.80,
+      n4: n4 * 0.85,
+      richProngs: true,
     );
+    canvas.save();
+    canvas.translate(0, -baseInk * 0.14);
     canvas.drawPath(
       midPath,
       Paint()..color = const Color(0xFFFF9F1C).withValues(alpha: alpha),
     );
+    canvas.restore();
 
-    // 4. Inner hot butter-gold cel core
-    final corePath = _buildFlamePath(
-      width: w * 0.42,
-      height: h * 0.46,
-      tipLean: tipLean * 0.35,
-      midBend: midBend * 0.45,
-      leftExpand: 0,
-      rightExpand: 0,
-      topExpand: 0,
-      baseExpand: -baseInk * 0.25,
-      leftBellyY: 0.40,
-      rightBellyY: 0.42,
+    // 4. Inner hot butter-gold 3-prong core glowing at the heart of the fire
+    final corePath = _buildJaggedFlamePath(
+      width: w * 0.46,
+      height: h * 0.50,
+      phase: phase - 0.24,
+      n1: n1 * 0.6,
+      n2: n2 * 0.6,
+      n3: n3 * 0.55,
+      n4: n4 * 0.6,
+      richProngs: false,
     );
+    canvas.save();
+    canvas.translate(0, -baseInk * 0.24);
     canvas.drawPath(
       corePath,
       Paint()..color = const Color(0xFFFFF4A8).withValues(alpha: alpha),
     );
+    canvas.restore();
 
-    // 5. Detached hand-inked crackling ember bead hopping above flame tip
-    if (showEmber && n4 > -0.15) {
-      final emberDist = h * (1.12 + (n4 + 0.2) * 0.26);
-      final emberX = tipLean * 1.18 + w * 0.26 * n1;
-      final emberR = (w * (0.11 + (n2 + 1.0) * 0.04)).clamp(2.4, 7.5);
+    // 5. Detached hand-inked crackling ember beads hopping off the flame tips
+    if (showEmber && n4 > -0.20) {
+      final mainWhip = w * 0.5 * (0.36 * math.sin(phase * 0.82) + 0.22 * n3);
+      final emberDist = h * (1.08 + (n4 + 0.2) * 0.24);
+      final emberX = mainWhip * 1.12 + w * 0.22 * n1;
+      final emberR = (w * (0.095 + (n2 + 1.0) * 0.035)).clamp(2.3, 7.0);
       final emberCenter = Offset(emberX, -emberDist);
 
-      // Uneven ink halo around floating spark
+      // Uneven comic ink halo around floating spark
       canvas.drawOval(
         Rect.fromCenter(
-          center: emberCenter.translate(n3 * 1.2, 0.8),
+          center: emberCenter.translate(n3 * 1.2, 0.85),
           width: emberR * 2.55,
           height: emberR * 2.95,
         ),
@@ -285,31 +446,17 @@ abstract final class HandDrawnFx {
         ),
     );
 
-    // Secondary outer flame lick shooting upward-outward from the eye corner
+    // Hero multi-forked blazing fire eye shooting upward-outward cleanly
     drawFlameTongue(
       canvas: canvas,
-      base: Offset(sideSign * radius * 0.44, radius * 0.28),
-      width: radius * 0.98,
-      height: radius * 1.85,
-      frame: frame,
-      seed: seed + 31,
-      angle: sideSign * (0.42 + n1 * 0.08),
-      alpha: alpha,
-      inkScale: 1.05,
-      showEmber: true,
-    );
-
-    // Primary towering blazing flame eye
-    drawFlameTongue(
-      canvas: canvas,
-      base: Offset(0, radius * 0.62),
-      width: radius * 1.65,
-      height: radius * 2.55,
+      base: Offset(sideSign * radius * 0.08, radius * 0.62),
+      width: radius * 1.95,
+      height: radius * 2.68,
       frame: frame,
       seed: seed + 7,
-      angle: sideSign * (0.14 + n2 * 0.06),
+      angle: sideSign * (0.22 + n2 * 0.05),
       alpha: alpha,
-      inkScale: 1.12,
+      inkScale: 1.08,
       showEmber: true,
     );
 

@@ -1311,13 +1311,13 @@ class _PiggyBank3DPainter extends CustomPainter {
       );
     }
 
-    // Low-FPS hand-drawn roaring body flames behind the piggy on ฿500 Fire-Blaze!
+    // Low-FPS hand-drawn roaring forked flames behind the piggy on ฿500 Fire-Blaze!
     if (fireBlend > 0.04) {
       _paintBodyFlamesBack(
         canvas: canvas,
         origin: bodyOrigin + stretchShift,
         radius: radius,
-        frame: HandDrawnFx.steppedFrame(fireClock, fps: 9.5),
+        frame: HandDrawnFx.steppedFrame(fireClock, fps: 8.5),
         alpha: fireBlend,
         popScale: firePop,
       );
@@ -1580,19 +1580,7 @@ class _PiggyBank3DPainter extends CustomPainter {
 
     canvas.restore();
 
-    // Foreground roaring hand-drawn body flame licks framing the lower flanks on ฿500
-    if (fireBlend > 0.08) {
-      _paintBodyFlamesFront(
-        canvas: canvas,
-        origin: bodyOrigin + stretchShift,
-        radius: radius,
-        frame: HandDrawnFx.steppedFrame(fireClock, fps: 9.5),
-        alpha: fireBlend,
-        popScale: firePop,
-      );
-    }
-
-    // 13c. Hand-drawn foreground rainbow comic stars framing the piggy on ≥฿1,000 shock
+    // 13b. Hand-drawn foreground rainbow comic stars framing the piggy on ≥฿1,000 shock
     if (shockBlend > 0.04) {
       HandDrawnFx.drawRainbowFrontSparkles(
         canvas: canvas,
@@ -1667,17 +1655,15 @@ class _PiggyBank3DPainter extends CustomPainter {
         ).createShader(glowRect),
     );
 
-    // Towering low-FPS hand-drawn flames roaring up behind crown, shoulders & flanks
+    // Towering low-FPS multi-forked flames rising purely behind the piggy
     const flameSpecs = <({double x, double y, double w, double h, double tilt})>[
-      (x: 0.0, y: -0.45, w: 0.86, h: 1.28, tilt: 0.02),
-      (x: -0.46, y: -0.32, w: 0.72, h: 1.18, tilt: -0.22),
-      (x: 0.46, y: -0.32, w: 0.72, h: 1.18, tilt: 0.22),
-      (x: -0.82, y: 0.02, w: 0.66, h: 1.06, tilt: -0.42),
-      (x: 0.82, y: 0.02, w: 0.66, h: 1.06, tilt: 0.42),
-      (x: -0.92, y: 0.42, w: 0.58, h: 0.88, tilt: -0.58),
-      (x: 0.92, y: 0.42, w: 0.58, h: 0.88, tilt: 0.58),
-      (x: -0.56, y: 0.62, w: 0.54, h: 0.78, tilt: -0.30),
-      (x: 0.56, y: 0.62, w: 0.54, h: 0.78, tilt: 0.30),
+      (x: -0.90, y: 0.44, w: 0.72, h: 0.96, tilt: -0.52),
+      (x: 0.90, y: 0.44, w: 0.72, h: 0.96, tilt: 0.52),
+      (x: -0.78, y: 0.04, w: 0.80, h: 1.16, tilt: -0.36),
+      (x: 0.78, y: 0.04, w: 0.80, h: 1.16, tilt: 0.36),
+      (x: -0.44, y: -0.32, w: 0.84, h: 1.28, tilt: -0.18),
+      (x: 0.44, y: -0.32, w: 0.84, h: 1.28, tilt: 0.18),
+      (x: 0.0, y: -0.44, w: 0.98, h: 1.44, tilt: 0.02),
     ];
 
     for (var i = 0; i < flameSpecs.length; i++) {
@@ -1691,52 +1677,8 @@ class _PiggyBank3DPainter extends CustomPainter {
         seed: 700 + i * 17,
         angle: f.tilt,
         alpha: alpha,
-        inkScale: 1.08,
-        showEmber: i.isEven,
-      );
-    }
-
-    canvas.restore();
-  }
-
-  void _paintBodyFlamesFront({
-    required Canvas canvas,
-    required Offset origin,
-    required double radius,
-    required int frame,
-    required double alpha,
-    required double popScale,
-  }) {
-    final s = popScale.clamp(0.15, 1.32);
-
-    canvas.save();
-    canvas.translate(origin.dx, origin.dy);
-    canvas.scale(s);
-
-    // Foreground crackling hand-drawn flame licks hugging the pig's lower sides
-    // so the pig looks truly engulfed in cartoon flames without blocking its face!
-    const frontSpecs = <({double x, double y, double w, double h, double tilt})>[
-      (x: -0.88, y: 0.50, w: 0.40, h: 0.62, tilt: -0.24),
-      (x: 0.88, y: 0.50, w: 0.40, h: 0.62, tilt: 0.24),
-      (x: -0.58, y: 0.76, w: 0.36, h: 0.50, tilt: -0.14),
-      (x: 0.58, y: 0.76, w: 0.36, h: 0.50, tilt: 0.14),
-      (x: -0.96, y: -0.05, w: 0.32, h: 0.48, tilt: -0.34),
-      (x: 0.96, y: -0.05, w: 0.32, h: 0.48, tilt: 0.34),
-    ];
-
-    for (var i = 0; i < frontSpecs.length; i++) {
-      final f = frontSpecs[i];
-      HandDrawnFx.drawFlameTongue(
-        canvas: canvas,
-        base: Offset(f.x * radius, f.y * radius),
-        width: f.w * radius,
-        height: f.h * radius,
-        frame: frame,
-        seed: 850 + i * 19,
-        angle: f.tilt,
-        alpha: alpha * 0.94,
         inkScale: 1.05,
-        showEmber: true,
+        showEmber: i.isEven,
       );
     }
 
@@ -2988,7 +2930,7 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double blend,
   }) {
     final popScale = _cartoonPopCurve(firePopT).clamp(0.15, 1.38);
-    final frame = HandDrawnFx.steppedFrame(fireClock, fps: 9.5);
+    final frame = HandDrawnFx.steppedFrame(fireClock, fps: 8.5);
 
     for (final sign in const <double>[-1.0, 1.0]) {
       final p = _project(

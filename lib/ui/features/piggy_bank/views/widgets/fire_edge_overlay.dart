@@ -109,8 +109,8 @@ class _FireEdgePainter extends CustomPainter {
     final alpha = (_smoothstep(0.0, 0.08, progress) * fadeOut).clamp(0.0, 1.0);
     if (alpha <= 0.01) return;
 
-    // Crisp ~9.5 FPS hand-drawn illustration frame stepping
-    final frame = HandDrawnFx.steppedFrame(progress * 3.5, fps: 9.5);
+    // Crisp ~8.5 FPS hand-drawn illustration frame stepping
+    final frame = HandDrawnFx.steppedFrame(progress * 3.5, fps: 8.5);
     final isCompact = size.width < 560;
 
     // 1. Warm fiery screen-edge vignette glow framing the entire viewport
@@ -130,8 +130,8 @@ class _FireEdgePainter extends CustomPainter {
         ).createShader(edgeGlow),
     );
 
-    // 2. Left & Right screen-edge climbing hand-drawn flames
-    final sideCount = (size.height / (isCompact ? 96 : 112)).round().clamp(5, 9);
+    // 2. Left & Right screen-edge climbing hand-drawn forked flames
+    final sideCount = (size.height / (isCompact ? 115 : 138)).round().clamp(4, 7);
     for (final isLeft in const <bool>[true, false]) {
       final sign = isLeft ? 1.0 : -1.0;
       final edgeX = isLeft ? -4.0 : size.width + 4.0;
@@ -140,8 +140,8 @@ class _FireEdgePainter extends CustomPainter {
         // Taller near bottom corners, tapering gracefully toward top corners
         final cornerBoost = 0.58 + frac * 0.72;
         final y = size.height * (0.12 + frac * 0.86);
-        final w = (isCompact ? 34.0 : 44.0) * cornerBoost * scaleEnv;
-        final h = (isCompact ? 54.0 : 74.0) * cornerBoost * scaleEnv;
+        final w = (isCompact ? 38.0 : 50.0) * cornerBoost * scaleEnv;
+        final h = (isCompact ? 58.0 : 78.0) * cornerBoost * scaleEnv;
 
         HandDrawnFx.drawFlameTongue(
           canvas: canvas,
@@ -152,23 +152,23 @@ class _FireEdgePainter extends CustomPainter {
           seed: (isLeft ? 100 : 200) + i * 7,
           angle: sign * (math.pi * 0.34 - frac * 0.14),
           alpha: alpha * (0.82 + frac * 0.18),
-          inkScale: 1.05,
+          inkScale: 1.02,
           showEmber: i.isEven,
         );
       }
     }
 
-    // 3. Bottom edge roaring hand-drawn flame row (back row + punchy foreground tongues)
-    final bottomCount = (size.width / (isCompact ? 42 : 58)).round().clamp(8, 22);
+    // 3. Bottom edge roaring hand-drawn forked flame row
+    final bottomCount = (size.width / (isCompact ? 56 : 82)).round().clamp(6, 16);
     for (var i = 0; i <= bottomCount; i++) {
       final frac = i / bottomCount;
       // Keep center bottom slightly lower so the goal pill stays super readable,
       // while corners roar higher!
       final distFromCenter = (frac - 0.5).abs() * 2.0; // 0 center .. 1 edge
-      final heightBoost = 0.62 + distFromCenter * 0.78;
+      final heightBoost = 0.60 + distFromCenter * 0.76;
       final x = frac * size.width;
-      final w = (size.width / bottomCount) * 1.48 * scaleEnv;
-      final h = (isCompact ? 68.0 : 88.0) * heightBoost * scaleEnv;
+      final w = (size.width / bottomCount) * 1.32 * scaleEnv;
+      final h = (isCompact ? 68.0 : 90.0) * heightBoost * scaleEnv;
 
       HandDrawnFx.drawFlameTongue(
         canvas: canvas,
@@ -179,7 +179,7 @@ class _FireEdgePainter extends CustomPainter {
         seed: 300 + i * 11,
         angle: (0.5 - frac) * 0.24,
         alpha: alpha,
-        inkScale: 1.10,
+        inkScale: 1.06,
         showEmber: i % 2 == 0,
       );
     }
