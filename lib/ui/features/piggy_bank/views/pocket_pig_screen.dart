@@ -561,6 +561,15 @@ class _BottomGoalPill extends StatelessWidget {
                     Flexible(
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 180),
+                        transitionBuilder: (
+                          Widget child,
+                          Animation<double> animation,
+                        ) {
+                          return FadeTransition(
+                            opacity: animation,
+                            child: child,
+                          );
+                        },
                         child: Text(
                           caption,
                           key: ValueKey<String>(caption),

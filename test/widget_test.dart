@@ -554,4 +554,42 @@ void main() {
     // Allow stretch cheer timers to finish cleanly
     await tester.pump(const Duration(seconds: 3));
   });
+
+  testWidgets(
+      'Rapid mouse hover sweep across floating money items never throws duplicate keys',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+
+    final note100 = tester.getCenter(find.byKey(const Key('money_note_100')));
+    final note500 = tester.getCenter(find.byKey(const Key('money_note_500')));
+    const emptySpot = Offset(10, 10);
+
+    // Rapidly sweep mouse enter -> exit -> enter within < 180ms AnimatedSwitcher window
+    await mouse.moveTo(note100);
+    await tester.pump(const Duration(milliseconds: 40));
+    await mouse.moveTo(emptySpot);
+    await tester.pump(const Duration(milliseconds: 40));
+    await mouse.moveTo(note500);
+    await tester.pump(const Duration(milliseconds: 40));
+    await mouse.moveTo(emptySpot);
+    await tester.pump(const Duration(milliseconds: 40));
+    await mouse.moveTo(note100);
+    await tester.pump(const Duration(milliseconds: 40));
+    await mouse.moveTo(emptySpot);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(tester.takeException(), isNull);
+  });
 }
