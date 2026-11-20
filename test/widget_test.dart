@@ -356,6 +356,7 @@ void main() {
     final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
     expect(pigWidget.mood, PigMood.heartEyes);
     expect(find.byKey(const Key('fire_edge_overlay_active')), findsNothing);
+    expect(find.byKey(const Key('rainbow_stage_overlay_active')), findsNothing);
     expect(find.byKey(const Key('money_rain_backdrop_active')), findsNothing);
 
     // Pump across heartbeat and floating mini-hearts animation frames
@@ -394,6 +395,7 @@ void main() {
     final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
     expect(pigWidget.mood, PigMood.fireBlaze);
     expect(find.byKey(const Key('fire_edge_overlay_active')), findsOneWidget);
+    expect(find.byKey(const Key('rainbow_stage_overlay_active')), findsNothing);
     expect(find.byKey(const Key('money_rain_backdrop_active')), findsNothing);
 
     // Pump across low-FPS stepped hand-drawn flame keyframes
@@ -449,16 +451,19 @@ void main() {
     final pigWidget = tester.widget<PiggyBank3D>(find.byType(PiggyBank3D));
     expect(pigWidget.mood, PigMood.shockedRich);
     expect(find.byKey(const Key('money_rain_backdrop_active')), findsOneWidget);
+    expect(find.byKey(const Key('rainbow_stage_overlay_active')), findsOneWidget);
     expect(find.byKey(const Key('fire_edge_overlay_active')), findsNothing);
 
-    // Pump across rainbow aura, shock bulge, 3D "$" spin, falling bills, and floor pile landing
+    // Pump across rainbow aura, stage spotlights, shock bulge, 3D "$" spin, falling bills, and floor pile landing
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 250));
     }
     expect(tester.takeException(), isNull);
 
-    // At ~5.45s into the 7.8s rain, cash pile should still be resting visibly on the floor
+    // At ~5.45s into the 7.8s rain, rainbow stage spotlights (4.6s) have dimmed smoothly
+    // while the cash pile is still resting visibly on the floor!
     await tester.pump(const Duration(milliseconds: 2000));
+    expect(find.byKey(const Key('rainbow_stage_overlay_active')), findsNothing);
     expect(find.byKey(const Key('money_rain_backdrop_active')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -469,6 +474,7 @@ void main() {
       tester.widget<PiggyBank3D>(find.byType(PiggyBank3D)).mood,
       PigMood.idle,
     );
+    expect(find.byKey(const Key('rainbow_stage_overlay_active')), findsNothing);
     expect(find.byKey(const Key('money_rain_backdrop_active')), findsNothing);
   });
 
@@ -511,6 +517,7 @@ void main() {
       PigMood.shockedRich,
     );
     expect(find.byKey(const Key('money_rain_backdrop_active')), findsOneWidget);
+    expect(find.byKey(const Key('rainbow_stage_overlay_active')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pump(const Duration(seconds: 8));

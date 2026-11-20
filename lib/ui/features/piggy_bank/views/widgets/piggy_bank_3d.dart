@@ -1592,6 +1592,18 @@ class _PiggyBank3DPainter extends CustomPainter {
       );
     }
 
+    // 13c. Hand-drawn foreground rainbow comic stars framing the piggy on ≥฿1,000 shock
+    if (shockBlend > 0.04) {
+      HandDrawnFx.drawRainbowFrontSparkles(
+        canvas: canvas,
+        center: bodyOrigin + stretchShift,
+        radius: radius,
+        frame: HandDrawnFx.steppedFrame(shockClock, fps: 9.0),
+        alpha: shockBlend,
+        popScale: shockPop,
+      );
+    }
+
     // 14. Ambient floating glossy mini-hearts aura while Heart-Eyes is active
     if (heartBlend > 0.15) {
       _paintFloatingLoveAura(

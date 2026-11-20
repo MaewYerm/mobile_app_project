@@ -349,9 +349,9 @@ abstract final class HandDrawnFx {
     canvas.restore();
   }
 
-  /// Paints a dramatic low-FPS (~9 FPS) hand-drawn rainbow aura radiating
-  /// outward from behind the 3D piggy during ≥฿1,000 deposits, using the
-  /// exact same thick uneven ink & cel-shaded illustration style as the fire!
+  /// Paints a grand, multi-layered low-FPS (~9 FPS) hand-drawn rainbow aura
+  /// radiating massively behind the 3D piggy during ≥฿1,000 deposits, using
+  /// thick uneven comic ink & multi-band cel illustration matching the fire FX.
   static void drawRainbowAura({
     required Canvas canvas,
     required Offset center,
@@ -362,32 +362,75 @@ abstract final class HandDrawnFx {
   }) {
     if (alpha <= 0.01) return;
 
-    final auraScale = popScale.clamp(0.15, 1.38);
+    final auraScale = popScale.clamp(0.15, 1.44);
 
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.scale(auraScale);
 
-    // Soft pastel rainbow bloom behind the hand-drawn rays so colors glow into the pink canvas
-    final glowRect = Rect.fromCircle(center: Offset.zero, radius: radius * 1.92);
+    // 1. Wide luminous prismatic back-bloom radiating far across the stage
+    final bloomR = radius * 3.10;
+    final glowRect = Rect.fromCircle(center: Offset.zero, radius: bloomR);
     canvas.drawCircle(
       Offset.zero,
-      radius * 1.92,
+      bloomR,
       Paint()
         ..shader = RadialGradient(
           colors: <Color>[
-            const Color(0xFFFFF4B8).withValues(alpha: 0.46 * alpha),
-            const Color(0xFFFF8EC6).withValues(alpha: 0.24 * alpha),
-            const Color(0xFF7BE8FF).withValues(alpha: 0.14 * alpha),
+            const Color(0xFFFFF8C4).withValues(alpha: 0.62 * alpha),
+            const Color(0xFFFF7DC2).withValues(alpha: 0.34 * alpha),
+            const Color(0xFF56DCFF).withValues(alpha: 0.24 * alpha),
+            const Color(0xFFA77BFF).withValues(alpha: 0.14 * alpha),
             Colors.transparent,
           ],
-          stops: const <double>[0.0, 0.46, 0.76, 1.0],
+          stops: const <double>[0.0, 0.34, 0.62, 0.84, 1.0],
         ).createShader(glowRect),
     );
 
-    // 14 hand-drawn low-FPS jagged rainbow aura tongues fanning 360° behind the pig
-    const tongueCount = 14;
-    for (var i = 0; i < tongueCount; i++) {
+    // 2. Stepped hand-drawn comic prismatic speed-ring arcs pulsing outward
+    final ringInk = (radius * 0.036).clamp(2.0, 4.8);
+    for (var rIdx = 0; rIdx < 2; rIdx++) {
+      final ringR = radius * (1.58 + rIdx * 0.46 + (frame % 3) * 0.08);
+      final ringRect = Rect.fromCircle(center: Offset.zero, radius: ringR);
+      for (var arc = 0; arc < 5; arc++) {
+        final nArc = noise(frame, 800 + rIdx * 31 + arc * 13);
+        final startA = (arc * math.pi * 2.0 / 5.0) +
+            rIdx * 0.55 +
+            frame * 0.18 +
+            nArc * 0.16;
+        final sweepA = 0.42 + (nArc + 1.0) * 0.16;
+        final ringColor =
+            rainbowOuterPalette[(arc + rIdx * 3 + frame) % rainbowOuterPalette.length];
+
+        // Uneven outer comic ink stroke behind arc
+        canvas.drawArc(
+          ringRect,
+          startA,
+          sweepA,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = ringInk * (1.85 + nArc * 0.35)
+            ..color = comicInk.withValues(alpha: 0.68 * alpha),
+        );
+        canvas.drawArc(
+          ringRect,
+          startA,
+          sweepA,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = ringInk * 0.92
+            ..color = ringColor.withValues(alpha: 0.90 * alpha),
+        );
+      }
+    }
+
+    // 3. Outer Grand Layer: 18 towering hand-drawn rainbow aura plumes fanning 360°
+    const outerCount = 18;
+    for (var i = 0; i < outerCount; i++) {
       final colorIdx = (i + (frame ~/ 2)) % rainbowOuterPalette.length;
       final outerColor = rainbowOuterPalette[colorIdx];
       final innerColor = rainbowInnerPalette[colorIdx];
@@ -396,62 +439,176 @@ abstract final class HandDrawnFx {
       final n2 = noise(frame, i * 23 + 11);
       final n3 = noise(frame, i * 23 + 19);
 
-      final theta = (i * math.pi * 2.0 / tongueCount) + n2 * 0.065;
-      final baseR = radius * 0.78;
-      final tongueW = radius * (0.42 + (n1 + 1.0) * 0.08);
-      final tongueH = radius * (0.72 + (i.isEven ? 0.26 : 0.08) + n3 * 0.14);
+      final theta = (i * math.pi * 2.0 / outerCount) + n2 * 0.055;
+      final baseR = radius * 0.84;
+      final isHeroRay = i % 2 == 0;
+      final tongueW = radius * ((isHeroRay ? 0.62 : 0.48) + (n1 + 1.0) * 0.10);
+      final tongueH =
+          radius * ((isHeroRay ? 1.52 : 1.12) + n3 * 0.24);
 
-      final baseInk = (radius * 0.044).clamp(2.4, 5.8);
+      final baseInk = (radius * 0.052).clamp(2.8, 7.0);
       final swap = (frame + i).isEven;
-      final leftThick = baseInk * (swap ? 1.60 : 0.60);
-      final rightThick = baseInk * (swap ? 0.58 : 1.55);
+      final leftThick = baseInk * (swap ? 1.65 : 0.62);
+      final rightThick = baseInk * (swap ? 0.60 : 1.62);
 
       canvas.save();
       canvas.rotate(theta);
       canvas.translate(0, -baseR);
 
-      // Uneven thick hand-drawn dark-plum comic ink contour
+      // Thick uneven dark-plum comic ink contour
       final inkPath = _buildFlamePath(
         width: tongueW,
         height: tongueH,
-        tipLean: tongueW * 0.26 * n1,
-        midBend: tongueW * 0.22 * n2,
+        tipLean: tongueW * 0.28 * n1,
+        midBend: tongueW * 0.24 * n2,
         leftExpand: leftThick,
         rightExpand: rightThick,
-        topExpand: baseInk * 0.65,
-        baseExpand: baseInk * 0.8,
-        leftBellyY: 0.44 + n2 * 0.08,
-        rightBellyY: 0.46 - n1 * 0.08,
+        topExpand: baseInk * 0.72,
+        baseExpand: baseInk * 0.85,
+        leftBellyY: 0.44 + n2 * 0.09,
+        rightBellyY: 0.46 - n1 * 0.09,
+      );
+      canvas.drawPath(
+        inkPath,
+        Paint()..color = comicInk.withValues(alpha: 0.92 * alpha),
+      );
+
+      // Vivid rainbow cel fill
+      final fillPath = _buildFlamePath(
+        width: tongueW,
+        height: tongueH,
+        tipLean: tongueW * 0.25 * n1,
+        midBend: tongueW * 0.22 * n2,
+        leftExpand: 0,
+        rightExpand: 0,
+        topExpand: 0,
+        baseExpand: 0,
+        leftBellyY: 0.44 + n2 * 0.09,
+        rightBellyY: 0.46 - n1 * 0.09,
+      );
+      canvas.drawPath(
+        fillPath,
+        Paint()..color = outerColor.withValues(alpha: 0.96 * alpha),
+      );
+
+      // Bright pastel cel mid-band
+      final midPath = _buildFlamePath(
+        width: tongueW * 0.64,
+        height: tongueH * 0.74,
+        tipLean: tongueW * 0.16 * n1,
+        midBend: tongueW * 0.14 * n2,
+        leftExpand: 0,
+        rightExpand: 0,
+        topExpand: 0,
+        baseExpand: 0,
+        leftBellyY: 0.42,
+        rightBellyY: 0.44,
+      );
+      canvas.drawPath(
+        midPath,
+        Paint()..color = innerColor.withValues(alpha: 0.94 * alpha),
+      );
+
+      // Hot luminous cream-white inner streak for dazzling grandeur
+      final hotCore = _buildFlamePath(
+        width: tongueW * 0.32,
+        height: tongueH * 0.44,
+        tipLean: tongueW * 0.08 * n1,
+        midBend: tongueW * 0.07 * n2,
+        leftExpand: 0,
+        rightExpand: 0,
+        topExpand: 0,
+        baseExpand: 0,
+        leftBellyY: 0.40,
+        rightBellyY: 0.42,
+      );
+      canvas.drawPath(
+        hotCore,
+        Paint()..color = const Color(0xFFFFFCE0).withValues(alpha: 0.90 * alpha),
+      );
+
+      // Bold hand-inked comic starbursts & rainbow spark droplets popping off outer tips
+      if (isHeroRay || n3 > -0.10) {
+        final starDist = tongueH * (1.06 + (n1 + 1.0) * 0.14);
+        final starS = radius * ((isHeroRay ? 0.17 : 0.12) + (i % 3) * 0.025);
+        canvas.save();
+        canvas.translate(tongueW * 0.24 * n1, -starDist);
+        canvas.rotate(n2 * 0.65);
+        _drawInkedComicStar(
+          canvas: canvas,
+          size: starS,
+          fillColor: i.isEven
+              ? const Color(0xFFFFF49C).withValues(alpha: alpha)
+              : innerColor.withValues(alpha: alpha),
+          inkColor: comicInk.withValues(alpha: 0.94 * alpha),
+        );
+        canvas.restore();
+      }
+
+      canvas.restore();
+    }
+
+    // 4. Inner Dense Crown: 12 staggered blazing rainbow tongues hugging the piggy
+    const innerCount = 12;
+    for (var i = 0; i < innerCount; i++) {
+      final colorIdx = (i * 2 + 3 + frame) % rainbowOuterPalette.length;
+      final outerColor = rainbowOuterPalette[colorIdx];
+      final innerColor = rainbowInnerPalette[colorIdx];
+
+      final n1 = noise(frame, 400 + i * 17 + 2);
+      final n2 = noise(frame, 400 + i * 17 + 9);
+
+      final theta = ((i + 0.5) * math.pi * 2.0 / innerCount) + n1 * 0.06;
+      final baseR = radius * 0.74;
+      final tongueW = radius * (0.48 + (n2 + 1.0) * 0.08);
+      final tongueH = radius * (0.82 + (i.isEven ? 0.24 : 0.08) + n1 * 0.14);
+
+      final baseInk = (radius * 0.042).clamp(2.3, 5.4);
+      final swap = (frame + i).isOdd;
+
+      canvas.save();
+      canvas.rotate(theta);
+      canvas.translate(0, -baseR);
+
+      final inkPath = _buildFlamePath(
+        width: tongueW,
+        height: tongueH,
+        tipLean: tongueW * 0.24 * n2,
+        midBend: tongueW * 0.20 * n1,
+        leftExpand: baseInk * (swap ? 1.55 : 0.60),
+        rightExpand: baseInk * (swap ? 0.60 : 1.55),
+        topExpand: baseInk * 0.60,
+        baseExpand: baseInk * 0.70,
+        leftBellyY: 0.45,
+        rightBellyY: 0.45,
       );
       canvas.drawPath(
         inkPath,
         Paint()..color = comicInk.withValues(alpha: 0.90 * alpha),
       );
 
-      // Vivid rainbow cel band
       final fillPath = _buildFlamePath(
         width: tongueW,
         height: tongueH,
-        tipLean: tongueW * 0.24 * n1,
-        midBend: tongueW * 0.20 * n2,
+        tipLean: tongueW * 0.22 * n2,
+        midBend: tongueW * 0.18 * n1,
         leftExpand: 0,
         rightExpand: 0,
         topExpand: 0,
         baseExpand: 0,
-        leftBellyY: 0.44 + n2 * 0.08,
-        rightBellyY: 0.46 - n1 * 0.08,
+        leftBellyY: 0.45,
+        rightBellyY: 0.45,
       );
       canvas.drawPath(
         fillPath,
-        Paint()..color = outerColor.withValues(alpha: 0.94 * alpha),
+        Paint()..color = outerColor.withValues(alpha: 0.95 * alpha),
       );
 
-      // Bright pastel cel inner streak
       final corePath = _buildFlamePath(
-        width: tongueW * 0.54,
-        height: tongueH * 0.68,
-        tipLean: tongueW * 0.14 * n1,
-        midBend: tongueW * 0.12 * n2,
+        width: tongueW * 0.52,
+        height: tongueH * 0.64,
+        tipLean: tongueW * 0.12 * n2,
+        midBend: tongueW * 0.10 * n1,
         leftExpand: 0,
         rightExpand: 0,
         topExpand: 0,
@@ -461,27 +618,59 @@ abstract final class HandDrawnFx {
       );
       canvas.drawPath(
         corePath,
-        Paint()..color = innerColor.withValues(alpha: 0.92 * alpha),
+        Paint()..color = innerColor.withValues(alpha: 0.94 * alpha),
       );
 
-      // Hand-inked floating cartoon star / rainbow droplet popping beyond alternating tips
-      if (n3 > -0.05) {
-        final starDist = tongueH * (1.12 + (n1 + 1.0) * 0.12);
-        final starS = radius * (0.11 + (i % 3) * 0.025);
-        canvas.save();
-        canvas.translate(tongueW * 0.25 * n1, -starDist);
-        canvas.rotate(n2 * 0.6);
-        _drawInkedComicStar(
-          canvas: canvas,
-          size: starS,
-          fillColor: i.isEven
-              ? const Color(0xFFFFF49C).withValues(alpha: alpha)
-              : innerColor.withValues(alpha: alpha),
-          inkColor: comicInk.withValues(alpha: 0.92 * alpha),
-        );
-        canvas.restore();
-      }
+      canvas.restore();
+    }
 
+    canvas.restore();
+  }
+
+  /// Paints hand-inked low-FPS foreground rainbow aura wisps and popping stars
+  /// framing the piggy's outer cheeks/flanks during ≥฿1,000 shock.
+  static void drawRainbowFrontSparkles({
+    required Canvas canvas,
+    required Offset center,
+    required double radius,
+    required int frame,
+    required double alpha,
+    required double popScale,
+  }) {
+    if (alpha <= 0.04) return;
+    final s = popScale.clamp(0.3, 1.3);
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(s);
+
+    final anchors = <Offset>[
+      Offset(-radius * 1.12, -radius * 0.34),
+      Offset(radius * 1.14, -radius * 0.30),
+      Offset(-radius * 1.02, radius * 0.52),
+      Offset(radius * 1.05, radius * 0.48),
+      Offset(-radius * 0.58, -radius * 1.06),
+      Offset(radius * 0.62, -radius * 1.04),
+    ];
+
+    for (var i = 0; i < anchors.length; i++) {
+      final n1 = noise(frame, 600 + i * 19 + 1);
+      final n2 = noise(frame, 600 + i * 19 + 7);
+      final pos = anchors[i].translate(n1 * radius * 0.08, n2 * radius * 0.08);
+      final colorIdx = (i * 2 + frame) % rainbowOuterPalette.length;
+      final starSize = radius * (0.14 + (i.isEven ? 0.04 : 0.0) + n1 * 0.025);
+
+      canvas.save();
+      canvas.translate(pos.dx, pos.dy);
+      canvas.rotate(n2 * 0.55);
+      _drawInkedComicStar(
+        canvas: canvas,
+        size: starSize,
+        fillColor: i.isEven
+            ? const Color(0xFFFFF5A0).withValues(alpha: alpha)
+            : rainbowInnerPalette[colorIdx].withValues(alpha: alpha),
+        inkColor: comicInk.withValues(alpha: 0.92 * alpha),
+      );
       canvas.restore();
     }
 

@@ -13,6 +13,7 @@ import 'widgets/flying_money_overlay.dart';
 import 'widgets/history_sheet.dart';
 import 'widgets/money_rain_backdrop.dart';
 import 'widgets/piggy_bank_3d.dart';
+import 'widgets/rainbow_stage_overlay.dart';
 import 'widgets/savings_header.dart';
 import 'widgets/wardrobe_sheet.dart';
 
@@ -417,6 +418,20 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                       builder: (BuildContext context, Widget? child) {
                         return FireEdgeOverlay(
                           triggerVersion: widget.viewModel.fireEdgeVersion,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+
+                // Alternating rainbow stage-spotlight beams framing screen edges on >= ฿1,000
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ListenableBuilder(
+                      listenable: widget.viewModel,
+                      builder: (BuildContext context, Widget? child) {
+                        return RainbowStageOverlay(
+                          triggerVersion: widget.viewModel.moneyRainVersion,
                         );
                       },
                     ),
