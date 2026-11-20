@@ -1,6 +1,6 @@
-# first_app
+# pocket_pig
 
-A new Flutter project.
+A cute interactive 3D piggy bank saving app.
 
 ## Getting Started
 

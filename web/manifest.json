@@ -1,11 +1,11 @@
 {
-    "name": "first_app",
-    "short_name": "first_app",
+    "name": "pocket_pig",
+    "short_name": "pocket_pig",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "A cute interactive 3D piggy bank saving app.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

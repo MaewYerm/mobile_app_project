@@ -1,0 +1,672 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../domain/models/money_item.dart';
+import '../../../core/theme/pocket_pig_theme.dart';
+import '../view_models/pocket_pig_view_model.dart';
+import 'widgets/cash_check_dialog.dart';
+import 'widgets/floating_money_item.dart';
+import 'widgets/flying_money_overlay.dart';
+import 'widgets/history_sheet.dart';
+import 'widgets/piggy_bank_3d.dart';
+import 'widgets/savings_header.dart';
+import 'widgets/wardrobe_sheet.dart';
+
+/// Primary interactive Pocket Pig screen with floating banknotes, cash check,
+/// and coins suspended above an expressive customizable 3D piggy bank.
+class PocketPigScreen extends StatefulWidget {
+  const PocketPigScreen({super.key, required this.viewModel});
+
+  final PocketPigViewModel viewModel;
+
+  @override
+  State<PocketPigScreen> createState() => _PocketPigScreenState();
+}
+
+class _PocketPigScreenState extends State<PocketPigScreen>
+    with TickerProviderStateMixin {
+  late final AnimationController _floatController;
+
+  final GlobalKey _stageKey = GlobalKey();
+  final GlobalKey _slotAnchorKey = GlobalKey();
+  final List<FlyingMoneyDrop> _activeDrops = <FlyingMoneyDrop>[];
+
+  int _nextDropId = 1;
+  double _pointerYaw = 0.0;
+  double _pointerPitch = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _floatController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3600),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _floatController.dispose();
+    for (final drop in _activeDrops) {
+      drop.controller.dispose();
+    }
+    _activeDrops.clear();
+    super.dispose();
+  }
+
+  void _handlePointerMove(PointerHoverEvent event, BoxConstraints constraints) {
+    if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
+      return;
+    }
+    final normX = ((event.localPosition.dx / constraints.maxWidth) - 0.5) * 2;
+    final normY = ((event.localPosition.dy / constraints.maxHeight) - 0.5) * 2;
+    final nextYaw = (normX * 0.24).clamp(-0.28, 0.28);
+    final nextPitch = (-normY * 0.16).clamp(-0.20, 0.20);
+    if ((nextYaw - _pointerYaw).abs() > 0.008 ||
+        (nextPitch - _pointerPitch).abs() > 0.008) {
+      setState(() {
+        _pointerYaw = nextYaw;
+        _pointerPitch = nextPitch;
+      });
+    }
+  }
+
+  Future<void> _handleCashCheckTap(
+    Offset globalCenter,
+    double width,
+    double height,
+  ) async {
+    final amount = await CashCheckDialog.show(context);
+    if (!mounted || amount == null || amount <= 0) {
+      return;
+    }
+    _launchMoneyDrop(MoneyItem.cashCheck(amount), globalCenter, width, height);
+  }
+
+  void _launchMoneyDrop(
+    MoneyItem item,
+    Offset globalCenter,
+    double width,
+    double height,
+  ) {
+    final stageBox =
+        _stageKey.currentContext?.findRenderObject() as RenderBox?;
+    final slotBox =
+        _slotAnchorKey.currentContext?.findRenderObject() as RenderBox?;
+
+    if (stageBox == null || slotBox == null) {
+      widget.viewModel.completeDeposit(item);
+      return;
+    }
+
+    final startLocal = stageBox.globalToLocal(globalCenter);
+    final slotGlobal = slotBox.localToGlobal(slotBox.size.center(Offset.zero));
+    final slotLocal = stageBox.globalToLocal(slotGlobal);
+
+    final controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: item.isCoin ? 470 : 540),
+    );
+
+    final drop = FlyingMoneyDrop(
+      id: _nextDropId++,
+      item: item,
+      start: startLocal,
+      slotTarget: slotLocal,
+      width: width,
+      height: height,
+      controller: controller,
+    );
+
+    controller.addStatusListener((AnimationStatus status) {
+      if (status == AnimationStatus.completed) {
+        HapticFeedback.mediumImpact();
+        widget.viewModel.completeDeposit(item);
+        if (mounted) {
+          setState(() {
+            _activeDrops.removeWhere((FlyingMoneyDrop d) => d.id == drop.id);
+          });
+        }
+        controller.dispose();
+      }
+    });
+
+    setState(() {
+      _activeDrops.add(drop);
+    });
+    controller.forward();
+  }
+
+  void _openWardrobeSheet() {
+    widget.viewModel.markUnlocksSeen();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: PocketPigColors.canvasTop,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+      ),
+      builder: (BuildContext _) => WardrobeSheet(viewModel: widget.viewModel),
+    );
+  }
+
+  void _openHistorySheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: PocketPigColors.canvasTop,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+      ),
+      builder: (BuildContext _) => HistorySheet(viewModel: widget.viewModel),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final isCompact = constraints.maxWidth < 560;
+          final isShort = constraints.maxHeight < 680;
+          final maxContentWidth = math.min(constraints.maxWidth - 36, 800.0);
+
+          final noteW = isCompact
+              ? ((maxContentWidth - 56) / 4).clamp(62.0, 90.0)
+              : ((maxContentWidth - 104) / 5).clamp(72.0, 102.0);
+          final noteH = noteW * 0.58;
+          final checkW = isCompact ? 132.0 : (noteW * 1.12).clamp(90.0, 118.0);
+          final checkH = isCompact ? 48.0 : noteH;
+          final coinSize = ((maxContentWidth - 64) / 4).clamp(50.0, 66.0);
+
+          final pigSize = math
+              .min(
+                constraints.maxWidth * (isCompact ? 0.62 : 0.41),
+                constraints.maxHeight * (isShort ? 0.35 : 0.42),
+              )
+              .clamp(176.0, 320.0);
+
+          return MouseRegion(
+            onHover: (PointerHoverEvent e) =>
+                _handlePointerMove(e, constraints),
+            onExit: (_) => setState(() {
+              _pointerYaw = 0.0;
+              _pointerPitch = 0.0;
+            }),
+            child: Stack(
+              key: _stageKey,
+              fit: StackFit.expand,
+              children: <Widget>[
+                const _PinkDreamBackdrop(),
+
+                SafeArea(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 900),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 14 : 28,
+                          vertical: isShort ? 10 : 18,
+                        ),
+                        child: ListenableBuilder(
+                          listenable: widget.viewModel,
+                          builder: (BuildContext context, Widget? child) {
+                            final vm = widget.viewModel;
+                            final hovered = vm.hoveredItem;
+                            final pigYaw = hovered != null
+                                ? vm.hoverNormalizedX * 0.30
+                                : _pointerYaw;
+                            final pigPitch = hovered != null
+                                ? -0.18
+                                : _pointerPitch;
+
+                            final upperPaperItems = isCompact
+                                ? vm.banknotes
+                                : <MoneyItem>[
+                                    ...vm.banknotes,
+                                    vm.cashCheckLauncher,
+                                  ];
+
+                            return Column(
+                              children: <Widget>[
+                                // Minimal rounded top header
+                                SavingsHeader(
+                                  totalAmount: vm.totalAmount,
+                                  depositCount: vm.depositCount,
+                                  hasNewUnlock: vm.hasNewUnlock,
+                                  isMusicEnabled: vm.isMusicEnabled,
+                                  isCompact: isCompact,
+                                  onToggleMusic: vm.toggleMusic,
+                                  onOpenWardrobe: _openWardrobeSheet,
+                                  onOpenHistory: _openHistorySheet,
+                                ),
+
+                                const Spacer(flex: 2),
+
+                                // On compact screens, float the Cash Check cleanly above the banknotes
+                                if (isCompact) ...<Widget>[
+                                  FloatingMoneyItem(
+                                    key: Key(
+                                      'money_${vm.cashCheckLauncher.id}',
+                                    ),
+                                    item: vm.cashCheckLauncher,
+                                    floatAnimation: _floatController,
+                                    width: checkW,
+                                    height: checkH,
+                                    onHoverChanged: (bool hovered) {
+                                      vm.setHoveredMoney(
+                                        hovered ? vm.cashCheckLauncher : null,
+                                        normalizedX: 0.0,
+                                      );
+                                    },
+                                    onTap: (MoneyItem _, Offset center) =>
+                                        _handleCashCheckTap(
+                                          center,
+                                          checkW,
+                                          checkH,
+                                        ),
+                                  ),
+                                  SizedBox(height: isShort ? 4 : 8),
+                                ],
+
+                                // Floating green banknotes (+ Cash Check on wide screens) arc
+                                _FloatingMoneyArc(
+                                  items: upperPaperItems,
+                                  floatAnimation: _floatController,
+                                  widthForItem: (MoneyItem item) =>
+                                      item.isCashCheck ? checkW : noteW,
+                                  heightForItem: (MoneyItem item) =>
+                                      item.isCashCheck ? checkH : noteH,
+                                  arcDrop: isShort ? 6 : 13,
+                                  gap: isCompact ? 6 : 14,
+                                  onHoverChanged: (
+                                    MoneyItem item,
+                                    bool isHovering,
+                                    double normX,
+                                  ) {
+                                    vm.setHoveredMoney(
+                                      isHovering ? item : null,
+                                      normalizedX: isHovering ? normX : 0.0,
+                                    );
+                                  },
+                                  onTap: (MoneyItem item, Offset center) {
+                                    if (item.isCashCheck) {
+                                      _handleCashCheckTap(
+                                        center,
+                                        checkW,
+                                        checkH,
+                                      );
+                                    } else {
+                                      _launchMoneyDrop(
+                                        item,
+                                        center,
+                                        noteW,
+                                        noteH,
+                                      );
+                                    }
+                                  },
+                                ),
+
+                                SizedBox(height: isShort ? 6 : 14),
+
+                                // Floating honey-yellow coins arc right above the 3D piggy slot
+                                _FloatingMoneyArc(
+                                  items: vm.coins,
+                                  floatAnimation: _floatController,
+                                  widthForItem: (_) => coinSize,
+                                  heightForItem: (_) => coinSize,
+                                  arcDrop: isShort ? 8 : 16,
+                                  gap: isCompact ? 10 : 22,
+                                  onHoverChanged: (
+                                    MoneyItem item,
+                                    bool isHovering,
+                                    double normX,
+                                  ) {
+                                    vm.setHoveredMoney(
+                                      isHovering ? item : null,
+                                      normalizedX: isHovering ? normX : 0.0,
+                                    );
+                                  },
+                                  onTap: (MoneyItem item, Offset center) =>
+                                      _launchMoneyDrop(
+                                        item,
+                                        center,
+                                        coinSize,
+                                        coinSize,
+                                      ),
+                                ),
+
+                                SizedBox(height: isShort ? 4 : 10),
+
+                                // Hero Customizable 3D Piggy Bank Centerpiece
+                                PiggyBank3D(
+                                  size: pigSize,
+                                  mood: vm.mood,
+                                  customization: vm.customization,
+                                  targetYaw: pigYaw,
+                                  targetPitch: pigPitch,
+                                  celebrationVersion: vm.celebrationVersion,
+                                  petVersion: vm.petVersion,
+                                  slotAnchorKey: _slotAnchorKey,
+                                  lastDepositedItem: vm.lastDepositedItem,
+                                  cheerMessage: vm.cheerMessage,
+                                  fullnessRatio: vm.goalProgress,
+                                  onTapPig: vm.petPig,
+                                ),
+
+                                const Spacer(flex: 3),
+
+                                // Compact minimal rounded goal progress pill
+                                _BottomGoalPill(
+                                  totalAmount: vm.totalAmount,
+                                  goalAmount: vm.goalAmount,
+                                  depositCount: vm.depositCount,
+                                  progress: vm.goalProgress,
+                                  isGoalReached: vm.isGoalReached,
+                                  hoveredItem: vm.hoveredItem,
+                                  onTap: _openHistorySheet,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Parabolic drop-into-slot flying coins, banknotes & cash checks
+                FlyingMoneyOverlay(drops: _activeDrops),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _FloatingMoneyArc extends StatelessWidget {
+  const _FloatingMoneyArc({
+    required this.items,
+    required this.floatAnimation,
+    required this.widthForItem,
+    required this.heightForItem,
+    required this.arcDrop,
+    required this.gap,
+    required this.onHoverChanged,
+    required this.onTap,
+  });
+
+  final List<MoneyItem> items;
+  final Animation<double> floatAnimation;
+  final double Function(MoneyItem item) widthForItem;
+  final double Function(MoneyItem item) heightForItem;
+  final double arcDrop;
+  final double gap;
+  final void Function(MoneyItem item, bool isHovering, double normalizedX)
+  onHoverChanged;
+  final void Function(MoneyItem item, Offset globalCenter) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = items.length;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: List<Widget>.generate(count, (int index) {
+        final item = items[index];
+        final normX = count > 1 ? ((index / (count - 1)) * 2.0 - 1.0) : 0.0;
+        final curveY = normX * normX * arcDrop;
+
+        return Padding(
+          padding: EdgeInsets.symmetric(horizontal: gap / 2),
+          child: Transform.translate(
+            offset: Offset(0, curveY),
+            child: FloatingMoneyItem(
+              key: Key('money_${item.id}'),
+              item: item,
+              floatAnimation: floatAnimation,
+              width: widthForItem(item),
+              height: heightForItem(item),
+              onHoverChanged: (bool hovered) =>
+                  onHoverChanged(item, hovered, normX),
+              onTap: onTap,
+            ),
+          ),
+        );
+      }),
+    );
+  }
+}
+
+class _BottomGoalPill extends StatelessWidget {
+  const _BottomGoalPill({
+    required this.totalAmount,
+    required this.goalAmount,
+    required this.depositCount,
+    required this.progress,
+    required this.isGoalReached,
+    required this.hoveredItem,
+    required this.onTap,
+  });
+
+  final int totalAmount;
+  final int goalAmount;
+  final int depositCount;
+  final double progress;
+  final bool isGoalReached;
+  final MoneyItem? hoveredItem;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final String caption;
+    if (hoveredItem != null) {
+      caption = switch (hoveredItem!.kind) {
+        MoneyKind.coin => 'กดเพื่อหยอดเหรียญ ${hoveredItem!.label} ลงกระปุก',
+        MoneyKind.banknote =>
+          'กดเพื่อหยอดแบงค์ ${hoveredItem!.label} ลงกระปุก',
+        MoneyKind.cashCheck => 'กดเพื่อเขียนเช็คเงินสด (กำหนดจำนวนเงินเอง)',
+      };
+    } else if (isGoalReached) {
+      caption = 'สำเร็จเป้าหมาย ${formatBaht(goalAmount)} แล้ว! 🎉';
+    } else if (depositCount == 0) {
+      caption = 'ชี้หรือกดเหรียญ แบงค์ หรือเช็คเงินสดเพื่อหยอดกระปุก';
+    } else {
+      caption = 'หยอดแล้ว $depositCount ครั้ง • เป้าหมาย ${formatBaht(goalAmount)}';
+    }
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 440),
+      child: Material(
+        color: PocketPigColors.surfaceGlass,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: PocketPigColors.borderSoftPink,
+                width: 1.4,
+              ),
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: PocketPigColors.pinkShadow,
+                  blurRadius: 16,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Flexible(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: Text(
+                          caption,
+                          key: ValueKey<String>(caption),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: PocketPigColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isGoalReached
+                            ? PocketPigColors.moneyGreenSoft
+                            : PocketPigColors.surfaceTint,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${(progress * 100).round()}%',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: isGoalReached
+                              ? PocketPigColors.moneyGreenDark
+                              : PocketPigColors.pinkDeep,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: SizedBox(
+                    height: 7,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        const ColoredBox(color: Color(0xFFFCE2ED)),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(end: progress),
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeOutCubic,
+                          builder: (
+                            BuildContext context,
+                            double value,
+                            Widget? child,
+                          ) {
+                            return FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: value.clamp(0.0, 1.0),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  gradient: const LinearGradient(
+                                    colors: <Color>[
+                                      PocketPigColors.pinkPrimary,
+                                      PocketPigColors.moneyGreen,
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PinkDreamBackdrop extends StatelessWidget {
+  const _PinkDreamBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            PocketPigColors.canvasTop,
+            PocketPigColors.canvasMid,
+            PocketPigColors.canvasBottom,
+          ],
+          stops: <double>[0.0, 0.56, 1.0],
+        ),
+      ),
+      child: Stack(
+        children: <Widget>[
+          Positioned(
+            top: -90,
+            left: -70,
+            child: _SoftOrb(
+              size: 280,
+              color: Colors.white.withValues(alpha: 0.65),
+            ),
+          ),
+          Positioned(
+            top: 90,
+            right: -85,
+            child: _SoftOrb(
+              size: 240,
+              color: const Color(0xFFFFC5DE).withValues(alpha: 0.36),
+            ),
+          ),
+          Positioned(
+            bottom: -110,
+            left: -50,
+            child: _SoftOrb(
+              size: 270,
+              color: const Color(0xFFFFB5D5).withValues(alpha: 0.28),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SoftOrb extends StatelessWidget {
+  const _SoftOrb({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: <Color>[color, color.withValues(alpha: 0.0)],
+          ),
+        ),
+      ),
+    );
+  }
+}
