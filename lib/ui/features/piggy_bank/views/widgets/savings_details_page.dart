@@ -274,7 +274,7 @@ class _SavingsDetailsPageState extends State<SavingsDetailsPage> {
               ),
               const SizedBox(height: 10),
               SizedBox(
-                height: 132,
+                height: 152,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
@@ -893,7 +893,7 @@ class _JarSelectorCard extends StatelessWidget {
           onTap: onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
               border: Border.all(
@@ -944,7 +944,7 @@ class _JarSelectorCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 Text(
                   '${jar.categoryEmoji} ${jar.name}',
                   maxLines: 1,
@@ -971,7 +971,7 @@ class _JarSelectorCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15.5,
+                    fontSize: 15,
                     fontWeight: FontWeight.w900,
                     color: jar.isGoalReached
                         ? PocketPigColors.moneyGreenDark

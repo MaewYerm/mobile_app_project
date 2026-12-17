@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -332,12 +333,14 @@ class _PocketPigScreenState extends State<PocketPigScreen>
 
           final pigSize = math
               .min(
-                constraints.maxWidth * (isCompact ? 0.50 : 0.33),
-                constraints.maxHeight * (isShort ? 0.25 : 0.30),
+                constraints.maxWidth * (isCompact ? 0.52 : 0.34),
+                constraints.maxHeight * (isShort ? 0.25 : 0.31),
               )
-              .clamp(146.0, 260.0);
+              .clamp(150.0, 264.0);
 
-          final viewportFraction = isCompact ? 0.64 : 0.44;
+          // Tuned so neighboring active piggies visibly peek ~35–50px from
+          // both left & right edges beside the centered hero piggy!
+          final viewportFraction = isCompact ? 0.54 : 0.36;
           final pageController = _ensurePageController(viewportFraction);
 
           return MouseRegion(
@@ -661,68 +664,63 @@ class _PocketPigScreenState extends State<PocketPigScreen>
           SizedBox(height: isShort ? 2 : 6),
 
           // Multi-Piggy Peeking Carousel (edge-to-edge so neighboring jars peek
-          // from the left & right sides of the main piggy!)
+          // visibly from the left & right edges beside the main piggy!)
           SizedBox(
-            height: pigSize * 1.02,
-            child: Stack(
-              alignment: Alignment.center,
-              children: <Widget>[
-                PageView.builder(
-                  key: const Key('piggy_carousel_pageview'),
-                  controller: pageController,
-                  physics: const BouncingScrollPhysics(),
-                  clipBehavior: Clip.none,
-                  itemCount: activeJars.length + 1,
-                  onPageChanged: (int page) {
-                    if (page < activeJars.length) {
-                      HapticFeedback.selectionClick();
-                      vm.setActiveJarIndex(page);
+            height: pigSize * 1.0,
+            child: PageView.builder(
+              key: const Key('piggy_carousel_pageview'),
+              controller: pageController,
+              physics: const BouncingScrollPhysics(),
+              clipBehavior: Clip.none,
+              itemCount: activeJars.length + 1,
+              onPageChanged: (int page) {
+                if (page < activeJars.length) {
+                  HapticFeedback.selectionClick();
+                  vm.setActiveJarIndex(page);
+                }
+              },
+              itemBuilder: (BuildContext context, int index) {
+                final isAddSlot = index == activeJars.length;
+
+                return AnimatedBuilder(
+                  animation: pageController,
+                  builder: (BuildContext context, Widget? child) {
+                    double page = vm.activeJarIndex.toDouble();
+                    if (pageController.hasClients &&
+                        pageController.position.haveDimensions) {
+                      page = pageController.page ?? page;
                     }
-                  },
-                  itemBuilder: (BuildContext context, int index) {
-                    final isAddSlot = index == activeJars.length;
+                    final dist = (page - index).abs().clamp(0.0, 1.0);
+                    final scale = 1.0 - dist * 0.20;
+                    final opacity = (1.0 - dist * 0.22).clamp(0.72, 1.0);
 
-                    return AnimatedBuilder(
-                      animation: pageController,
-                      builder: (BuildContext context, Widget? child) {
-                        double page = vm.activeJarIndex.toDouble();
-                        if (pageController.hasClients &&
-                            pageController.position.haveDimensions) {
-                          page = pageController.page ?? page;
-                        }
-                        final dist = (page - index).abs().clamp(0.0, 1.0);
-                        final scale = 1.0 - dist * 0.28;
-                        final opacity = (1.0 - dist * 0.28).clamp(0.55, 1.0);
-
-                        return Center(
-                          child: Opacity(
-                            opacity: opacity,
-                            child: Transform.scale(
-                              scale: scale,
-                              child: child,
-                            ),
-                          ),
-                        );
-                      },
-                      child: isAddSlot
-                          ? _AddJarPeekingCard(
-                              size: pigSize * 0.72,
-                              onTap: _handleCreateNewActiveJar,
-                            )
-                          : _buildCarouselPiggyItem(
-                              jar: activeJars[index],
-                              index: index,
-                              isFocused: index == vm.activeJarIndex,
-                              vm: vm,
-                              pigSize: pigSize,
-                              pigYaw: pigYaw,
-                              pigPitch: pigPitch,
-                              pageController: pageController,
-                            ),
+                    return Center(
+                      child: Opacity(
+                        opacity: opacity,
+                        child: Transform.scale(
+                          scale: scale,
+                          child: child,
+                        ),
+                      ),
                     );
                   },
-                ),
-              ],
+                  child: isAddSlot
+                      ? _AddJarPeekingCard(
+                          size: pigSize * 0.68,
+                          onTap: _handleCreateNewActiveJar,
+                        )
+                      : _buildCarouselPiggyItem(
+                          jar: activeJars[index],
+                          index: index,
+                          isFocused: index == vm.activeJarIndex,
+                          vm: vm,
+                          pigSize: pigSize,
+                          pigYaw: pigYaw,
+                          pigPitch: pigPitch,
+                          pageController: pageController,
+                        ),
+                );
+              },
             ),
           ),
 
@@ -791,7 +789,9 @@ class _PocketPigScreenState extends State<PocketPigScreen>
       );
     }
 
-    // Side peeking piggy: tapping glides it smoothly into center!
+    // Side peeking piggy: rendered at full pigSize (scaled smoothly by the
+    // carousel Transform.scale) so its round pastel 3D body visibly peeks in
+    // from the left & right edges of the screen. Tapping glides it to center!
     return GestureDetector(
       key: Key('peeking_piggy_${jar.id}'),
       behavior: HitTestBehavior.opaque,
@@ -806,44 +806,21 @@ class _PocketPigScreenState extends State<PocketPigScreen>
           );
         }
       },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          IgnorePointer(
-            child: PiggyBank3D(
-              key: Key('peeking_piggy_3d_${jar.id}'),
-              size: pigSize * 0.84,
-              mood: PigMood.idle,
-              customization: jar.customization,
-              targetYaw: index < vm.activeJarIndex ? 0.24 : -0.24,
-              targetPitch: 0.0,
-              celebrationVersion: 0,
-              petVersion: 0,
-              fullnessRatio: jar.progress,
-              enableDragRotate: false,
-              enableStretch: false,
-              onTapPig: () {},
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              color: PocketPigColors.surfaceGlass,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: PocketPigColors.borderSoftPink),
-            ),
-            child: Text(
-              '${jar.categoryEmoji} ${jar.name}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: PocketPigColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
+      child: IgnorePointer(
+        child: PiggyBank3D(
+          key: Key('peeking_piggy_3d_${jar.id}'),
+          size: pigSize,
+          mood: PigMood.idle,
+          customization: jar.customization,
+          targetYaw: index < vm.activeJarIndex ? 0.26 : -0.26,
+          targetPitch: 0.0,
+          celebrationVersion: 0,
+          petVersion: 0,
+          fullnessRatio: jar.progress,
+          enableDragRotate: false,
+          enableStretch: false,
+          onTapPig: () {},
+        ),
       ),
     );
   }
@@ -867,16 +844,23 @@ class _AddJarPeekingCard extends StatelessWidget {
           height: size,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: PocketPigColors.surfaceGlass.withValues(alpha: 0.82),
-            border: Border.all(
-              color: PocketPigColors.pinkPrimary.withValues(alpha: 0.45),
-              width: 2.0,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[
+                Colors.white.withValues(alpha: 0.88),
+                const Color(0xFFFFEAF3).withValues(alpha: 0.78),
+              ],
             ),
-            boxShadow: const <BoxShadow>[
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.95),
+              width: 2.2,
+            ),
+            boxShadow: <BoxShadow>[
               BoxShadow(
-                color: PocketPigColors.pinkShadow,
-                blurRadius: 16,
-                offset: Offset(0, 6),
+                color: PocketPigColors.pinkPrimary.withValues(alpha: 0.18),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
@@ -887,14 +871,29 @@ class _AddJarPeekingCard extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
-                children: const <Widget>[
-                  Icon(
-                    Icons.add_circle_rounded,
-                    size: 34,
-                    color: PocketPigColors.pinkPrimary,
+                children: <Widget>[
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: <Color>[
+                          PocketPigColors.pinkBright,
+                          PocketPigColors.pinkPrimary,
+                        ],
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.add_rounded,
+                      size: 24,
+                      color: Colors.white,
+                    ),
                   ),
-                  SizedBox(height: 4),
-                  Text(
+                  const SizedBox(height: 6),
+                  const Text(
                     'เพิ่มกระปุก',
                     style: TextStyle(
                       fontSize: 13,
@@ -902,7 +901,7 @@ class _AddJarPeekingCard extends StatelessWidget {
                       color: PocketPigColors.textPrimary,
                     ),
                   ),
-                  Text(
+                  const Text(
                     'แยกเป้าหมายใหม่',
                     style: TextStyle(
                       fontSize: 10.5,
@@ -948,7 +947,7 @@ class _BelowPiggyActionRow extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        // Carousel indicator dots + quick add button when multiple jars exist
+        // Sleek carousel page dots (shown when user has multiple simultaneous jars)
         if (activeJarsCount > 1) ...<Widget>[
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -957,14 +956,15 @@ class _BelowPiggyActionRow extends StatelessWidget {
                 GestureDetector(
                   onTap: () => onSelectJarIndex(i),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
                     margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: i == activeIndex ? 18 : 7,
-                    height: 7,
+                    width: i == activeIndex ? 20 : 6.5,
+                    height: 6.5,
                     decoration: BoxDecoration(
                       color: i == activeIndex
                           ? PocketPigColors.pinkPrimary
-                          : PocketPigColors.borderSoftPink,
+                          : PocketPigColors.pinkPrimary.withValues(alpha: 0.28),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -974,179 +974,267 @@ class _BelowPiggyActionRow extends StatelessWidget {
           const SizedBox(height: 6),
         ],
 
-        // Active jar tag + Withdraw ("แคะกระปุก") pill right below the piggy
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          runSpacing: 6,
-          children: <Widget>[
-            // Current jar name + category + daily deadline pill
-            Material(
-              color: PocketPigColors.surfaceGlass,
-              borderRadius: BorderRadius.circular(999),
-              child: InkWell(
-                key: const Key('home_active_jar_badge'),
-                borderRadius: BorderRadius.circular(999),
-                onTap: onEditJar,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: PocketPigColors.borderSoftPink,
-                      width: 1.3,
+        // Clean typographic Jar Identity header (tappable to edit goal/category/deadline)
+        MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: const Key('home_active_jar_badge'),
+            behavior: HitTestBehavior.opaque,
+            onTap: onEditJar,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(jar.categoryEmoji, style: const TextStyle(fontSize: 15)),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      jar.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.25,
+                        color: PocketPigColors.textPrimary,
+                      ),
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        jar.categoryEmoji,
-                        style: const TextStyle(fontSize: 13),
+                  if (daysLeft != null &&
+                      perDay != null &&
+                      perDay > 0) ...<Widget>[
+                    const SizedBox(width: 7),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
                       ),
-                      const SizedBox(width: 5),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 132),
-                        child: Text(
-                          jar.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: PocketPigColors.textPrimary,
+                      decoration: BoxDecoration(
+                        color: PocketPigColors.moneyGreenSoft,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: PocketPigColors.moneyGreen.withValues(
+                            alpha: 0.30,
                           ),
                         ),
                       ),
-                      if (daysLeft != null &&
-                          perDay != null &&
-                          perDay > 0) ...<Widget>[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: PocketPigColors.moneyGreenSoft,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            'วันละ ${formatBaht(perDay)}',
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: PocketPigColors.moneyGreenDark,
-                            ),
-                          ),
+                      child: Text(
+                        'วันละ ${formatBaht(perDay)}',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: PocketPigColors.moneyGreenDark,
                         ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // Dedicated "แคะกระปุก" (Withdraw) button right below the piggy!
-            Material(
-              color: hasBalance
-                  ? const Color(0xFFFFEFEA)
-                  : PocketPigColors.surfaceGlass.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(999),
-              child: InkWell(
-                key: const Key('withdraw_pig_button'),
-                borderRadius: BorderRadius.circular(999),
-                onTap: onWithdraw,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: hasBalance
-                          ? const Color(0xFFFFB5A6)
-                          : PocketPigColors.borderSoftPink,
-                      width: 1.3,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        Icons.outbox_rounded,
-                        size: 15,
-                        color: hasBalance
-                            ? const Color(0xFFD94A3D)
-                            : PocketPigColors.textMuted,
                       ),
-                      const SizedBox(width: 5),
-                      Text(
-                        'แคะกระปุก',
-                        style: TextStyle(
+                    ),
+                  ] else ...<Widget>[
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        '· ${jar.category}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: hasBalance
-                              ? const Color(0xFFC83F33)
-                              : PocketPigColors.textMuted,
+                          fontWeight: FontWeight.w600,
+                          color: PocketPigColors.textSecondary,
                         ),
                       ),
-                    ],
+                    ),
+                  ],
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.edit_rounded,
+                    size: 13.5,
+                    color: PocketPigColors.textMuted.withValues(alpha: 0.85),
                   ),
-                ),
+                ],
               ),
             ),
+          ),
+        ),
+        const SizedBox(height: 8),
 
-            // Quick "+ กระปุก" pill for effortless multi-jar creation
-            Material(
-              color: PocketPigColors.surfaceTint,
-              borderRadius: BorderRadius.circular(999),
-              child: InkWell(
-                key: const Key('home_add_jar_button'),
-                borderRadius: BorderRadius.circular(999),
-                onTap: onAddJar,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+        // Unified Liquid Glass dual-action capsule matching the bottom Liquid Glass bar!
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: const Color(0xFF4A1D33).withValues(alpha: 0.09),
+                blurRadius: 20,
+                spreadRadius: -2,
+                offset: const Offset(0, 8),
+              ),
+              BoxShadow(
+                color: PocketPigColors.pinkPrimary.withValues(alpha: 0.12),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      Colors.white.withValues(alpha: 0.82),
+                      const Color(0xFFFFF4F9).withValues(alpha: 0.62),
+                      Colors.white.withValues(alpha: 0.72),
+                    ],
                   ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: PocketPigColors.borderSoftPink,
-                      width: 1.3,
-                    ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.94),
+                    width: 1.4,
                   ),
-                  child: const Row(
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Icon(
-                        Icons.add_rounded,
-                        size: 15,
-                        color: PocketPigColors.pinkDeep,
+                      // Primary action: แคะกระปุก (Withdraw)
+                      _LiquidGlassActionSegment(
+                        buttonKey: const Key('withdraw_pig_button'),
+                        icon: Icons.outbox_rounded,
+                        label: 'แคะกระปุก',
+                        orbColors: hasBalance
+                            ? const <Color>[Color(0xFFFFA58F), Color(0xFFE5534B)]
+                            : const <Color>[Color(0xFFEBD9E1), Color(0xFFD1B7C4)],
+                        labelColor: hasBalance
+                            ? const Color(0xFFB9362E)
+                            : PocketPigColors.textMuted,
+                        onTap: onWithdraw,
                       ),
-                      SizedBox(width: 2),
-                      Text(
-                        'กระปุกใหม่',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          color: PocketPigColors.pinkDeep,
+
+                      // Subtle frosted vertical divider
+                      Container(
+                        width: 1,
+                        height: 22,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        color: PocketPigColors.borderSoftPink.withValues(
+                          alpha: 0.75,
                         ),
+                      ),
+
+                      // Secondary action: เพิ่มกระปุก (New Simultaneous Jar)
+                      _LiquidGlassActionSegment(
+                        buttonKey: const Key('home_add_jar_button'),
+                        icon: Icons.add_rounded,
+                        label: 'เพิ่มกระปุก',
+                        orbColors: const <Color>[
+                          PocketPigColors.pinkBright,
+                          PocketPigColors.pinkPrimary,
+                        ],
+                        labelColor: PocketPigColors.textPrimary,
+                        onTap: onAddJar,
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ],
+    );
+  }
+}
+
+class _LiquidGlassActionSegment extends StatefulWidget {
+  const _LiquidGlassActionSegment({
+    required this.buttonKey,
+    required this.icon,
+    required this.label,
+    required this.orbColors,
+    required this.labelColor,
+    required this.onTap,
+  });
+
+  final Key buttonKey;
+  final IconData icon;
+  final String label;
+  final List<Color> orbColors;
+  final Color labelColor;
+  final VoidCallback onTap;
+
+  @override
+  State<_LiquidGlassActionSegment> createState() =>
+      _LiquidGlassActionSegmentState();
+}
+
+class _LiquidGlassActionSegmentState extends State<_LiquidGlassActionSegment> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: widget.buttonKey,
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _isPressed = true),
+        onTapUp: (_) => setState(() => _isPressed = false),
+        onTapCancel: () => setState(() => _isPressed = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _isPressed ? 0.94 : 1.0,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOut,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: _isPressed
+                  ? PocketPigColors.surfaceTint.withValues(alpha: 0.85)
+                  : Colors.transparent,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: widget.orbColors,
+                    ),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: widget.orbColors.last.withValues(alpha: 0.34),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Icon(widget.icon, size: 14, color: Colors.white),
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  widget.label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.1,
+                    color: widget.labelColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1243,29 +1331,52 @@ class _BottomGoalPill extends StatelessWidget {
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 440),
-      child: Material(
-        color: PocketPigColors.surfaceGlass,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: PocketPigColors.borderSoftPink,
-                width: 1.4,
-              ),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(
-                  color: PocketPigColors.pinkShadow,
-                  blurRadius: 16,
-                  offset: Offset(0, 6),
-                ),
-              ],
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: const Color(0xFF4A1D33).withValues(alpha: 0.08),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
             ),
-            child: Column(
+            const BoxShadow(
+              color: PocketPigColors.pinkShadow,
+              blurRadius: 14,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: onTap,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[
+                        Colors.white.withValues(alpha: 0.78),
+                        const Color(0xFFFFF5FA).withValues(alpha: 0.62),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      width: 1.4,
+                    ),
+                  ),
+                  child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Row(
@@ -1365,7 +1476,10 @@ class _BottomGoalPill extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ),
+  ),
+  ),
+  );
   }
 }
 
