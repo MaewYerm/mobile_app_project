@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../domain/models/pig_customization.dart';
 import '../../../../../domain/models/piggy_bank_jar.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
+import '../../../../core/widgets/cozy_dialog_components.dart';
 
 /// Result payload returned by [JarEditorDialog] when creating, editing, or
 /// archiving-and-starting a piggy bank jar.
@@ -26,10 +27,8 @@ class JarEditorResult {
   final PigSkin? skin;
 }
 
-/// Reusable dialog for creating a new active piggy bank, editing an existing
-/// active or archived piggy bank, or configuring a replacement jar after
-/// archiving. Supports custom goal amounts, preset + custom categories,
-/// target deadline with daily savings preview, and free pastel skin picker.
+/// Cute & cozy modal for creating a new active piggy bank, editing an active
+/// or archived piggy bank, or starting a fresh replacement jar after archiving.
 class JarEditorDialog extends StatefulWidget {
   const JarEditorDialog({
     super.key,
@@ -112,7 +111,8 @@ class _JarEditorDialogState extends State<JarEditorDialog> {
     final matchesPreset = JarCategoryPreset.presets.any(
       (JarCategoryPreset p) => p.label == widget.initialCategory,
     );
-    _isCustomCategory = !matchesPreset && widget.initialCategory.trim().isNotEmpty;
+    _isCustomCategory =
+        !matchesPreset && widget.initialCategory.trim().isNotEmpty;
     _selectedCategory = matchesPreset
         ? widget.initialCategory
         : JarCategoryPreset.presets.first.label;
@@ -139,7 +139,7 @@ class _JarEditorDialogState extends State<JarEditorDialog> {
   String _formatDate(DateTime date) {
     final d = date.day.toString().padLeft(2, '0');
     final m = date.month.toString().padLeft(2, '0');
-    final y = date.year + 543; // Buddhist Era year familiar in Thai UX
+    final y = date.year + 543;
     return '$d/$m/$y';
   }
 
@@ -163,6 +163,18 @@ class _JarEditorDialogState extends State<JarEditorDialog> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     setState(() => _targetDate = today.add(Duration(days: days)));
+  }
+
+  bool _isRelativeDaysSelected(int days) {
+    if (_targetDate == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final deadline = DateTime(
+      _targetDate!.year,
+      _targetDate!.month,
+      _targetDate!.day,
+    );
+    return deadline.difference(today).inDays == days;
   }
 
   void _submit() {
@@ -195,6 +207,7 @@ class _JarEditorDialogState extends State<JarEditorDialog> {
   @override
   Widget build(BuildContext context) {
     final liveGoal = _parseGoal();
+    final previewSkin = _selectedSkin ?? PigSkin.pink;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     int? previewDays;
@@ -213,387 +226,395 @@ class _JarEditorDialogState extends State<JarEditorDialog> {
       previewPerDay = remaining == 0 ? 0 : (remaining / previewDays).ceil();
     }
 
-    return AlertDialog(
-      title: Text(
-        widget.title,
-        style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w900,
-          color: PocketPigColors.textPrimary,
-        ),
-      ),
-      content: SizedBox(
-        width: 400,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              if (widget.bannerText != null) ...<Widget>[
-                Container(
-                  padding: const EdgeInsets.all(11),
-                  decoration: BoxDecoration(
-                    color: PocketPigColors.moneyGreenSoft,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    widget.bannerText!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: PocketPigColors.moneyGreenDark,
-                    ),
-                  ),
+    return CozyModalShell(
+      title: widget.title,
+      subtitle: 'ปรับแต่งเป้าหมาย หมวดหมู่ และสีน้องหมูได้ตามใจ',
+      headerBadge: _MiniPiggySwatchOrb(skin: previewSkin, size: 46),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (widget.bannerText != null) ...<Widget>[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: PocketPigColors.moneyGreenSoft,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: PocketPigColors.moneyGreen.withValues(alpha: 0.28),
                 ),
-                const SizedBox(height: 12),
-              ],
+              ),
+              child: Text(
+                widget.bannerText!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  fontWeight: FontWeight.w700,
+                  color: PocketPigColors.moneyGreenDark,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
 
-              // 1. Jar Name
-              const Text(
-                'ชื่อกระปุก',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: PocketPigColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              TextField(
-                key: const Key('jar_editor_name_input'),
-                controller: _nameController,
-                maxLength: 28,
-                decoration: InputDecoration(
-                  hintText: 'เช่น ทริปญี่ปุ่น, กองทุนสำรอง, ฟิกเกอร์ตัวโปรด',
-                  filled: true,
-                  fillColor: PocketPigColors.surfaceTint,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                      color: PocketPigColors.borderSoftPink,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
+          // 1. Jar Name section
+          CozyFormSection(
+            title: 'ชื่อกระปุก',
+            emoji: '🏷️',
+            child: CozyTextField(
+              fieldKey: const Key('jar_editor_name_input'),
+              controller: _nameController,
+              maxLength: 28,
+              leadingIcon: Icons.savings_rounded,
+              hintText: 'เช่น ทริปญี่ปุ่น, กองทุนสำรอง, ฟิกเกอร์ตัวโปรด',
+            ),
+          ),
+          const SizedBox(height: 12),
 
-              // 2. Custom Goal Amount + Quick Presets
-              const Text(
-                'เป้าหมายการออม (กำหนดเองได้)',
+          // 2. Custom Goal Amount + Quick Presets
+          CozyFormSection(
+            title: 'เป้าหมายการออม',
+            emoji: '🎯',
+            trailing: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: PocketPigColors.moneyGreenSoft,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: const Text(
+                'กำหนดเองได้',
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w800,
-                  color: PocketPigColors.textPrimary,
+                  color: PocketPigColors.moneyGreenDark,
                 ),
               ),
-              const SizedBox(height: 6),
-              TextField(
-                key: const Key('jar_editor_goal_input'),
-                controller: _goalController,
-                keyboardType: TextInputType.number,
-                inputFormatters: <TextInputFormatter>[
-                  FilteringTextInputFormatter.digitsOnly,
-                ],
-                onChanged: (_) => setState(() => _goalError = null),
-                decoration: InputDecoration(
-                  prefixText: '฿ ',
-                  prefixStyle: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    color: PocketPigColors.moneyGreenDark,
-                  ),
-                  hintText: 'เช่น 3500',
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                CozyTextField(
+                  fieldKey: const Key('jar_editor_goal_input'),
+                  controller: _goalController,
+                  prefixText: '฿',
+                  prefixColor: PocketPigColors.moneyGreenDark,
+                  accentColor: PocketPigColors.moneyGreen,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: <TextInputFormatter>[
+                    FilteringTextInputFormatter.digitsOnly,
+                  ],
+                  hintText: 'เช่น 3,500',
                   errorText: _goalError,
-                  filled: true,
-                  fillColor: PocketPigColors.surfaceTint,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                      color: PocketPigColors.borderSoftPink,
-                    ),
-                  ),
+                  onChanged: (_) => setState(() => _goalError = null),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: JarEditorDialog.goalPresets
-                    .map((int preset) {
-                      final isSelected = liveGoal == preset;
-                      return ChoiceChip(
-                        label: Text(formatBaht(preset)),
-                        selected: isSelected,
-                        onSelected: (_) {
-                          _goalController.text = preset.toString();
-                          setState(() => _goalError = null);
-                        },
-                        selectedColor: PocketPigColors.pinkPrimary,
-                        backgroundColor: PocketPigColors.surfaceTint,
-                        labelStyle: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: isSelected
-                              ? Colors.white
-                              : PocketPigColors.textPrimary,
-                        ),
-                      );
-                    })
-                    .toList(growable: false),
-              ),
-              const SizedBox(height: 14),
-
-              // 3. Goal Category (Presets + Custom)
-              const Text(
-                'หมวดหมู่เป้าหมาย (Category)',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: PocketPigColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  for (final preset in JarCategoryPreset.presets)
-                    ChoiceChip(
-                      key: Key('jar_cat_${preset.label}'),
-                      label: Text('${preset.emoji} ${preset.label}'),
-                      selected: !_isCustomCategory &&
-                          _selectedCategory == preset.label,
-                      onSelected: (_) => setState(() {
-                        _isCustomCategory = false;
-                        _selectedCategory = preset.label;
-                      }),
-                      selectedColor: PocketPigColors.pinkPrimary,
-                      backgroundColor: PocketPigColors.surfaceTint,
-                      labelStyle: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: (!_isCustomCategory &&
-                                _selectedCategory == preset.label)
-                            ? Colors.white
-                            : PocketPigColors.textPrimary,
-                      ),
-                    ),
-                  ChoiceChip(
-                    key: const Key('jar_cat_custom'),
-                    label: const Text('✏️ พิมพ์เอง'),
-                    selected: _isCustomCategory,
-                    onSelected: (_) => setState(() => _isCustomCategory = true),
-                    selectedColor: PocketPigColors.moneyGreen,
-                    backgroundColor: PocketPigColors.surfaceTint,
-                    labelStyle: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: _isCustomCategory
-                          ? Colors.white
-                          : PocketPigColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              if (_isCustomCategory) ...<Widget>[
-                const SizedBox(height: 8),
-                TextField(
-                  key: const Key('jar_editor_custom_category_input'),
-                  controller: _customCategoryController,
-                  maxLength: 24,
-                  decoration: InputDecoration(
-                    hintText: 'พิมพ์หมวดหมู่เอง เช่น คอนเสิร์ต, สัตว์เลี้ยง',
-                    filled: true,
-                    fillColor: PocketPigColors.surfaceTint,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(
-                        color: PocketPigColors.borderSoftPink,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
-
-              // 4. Target Date (Deadline) + Live Daily Savings Calculation
-              const Text(
-                'วันกำหนดเส้นตาย (Target Date)',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: PocketPigColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: <Widget>[
-                  ChoiceChip(
-                    key: const Key('jar_deadline_none'),
-                    label: const Text('ไม่กำหนด'),
-                    selected: _targetDate == null,
-                    onSelected: (_) => setState(() => _targetDate = null),
-                    selectedColor: PocketPigColors.textSecondary,
-                    backgroundColor: PocketPigColors.surfaceTint,
-                    labelStyle: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: _targetDate == null
-                          ? Colors.white
-                          : PocketPigColors.textPrimary,
-                    ),
-                  ),
-                  ActionChip(
-                    key: const Key('jar_deadline_7d'),
-                    label: const Text('+7 วัน'),
-                    backgroundColor: PocketPigColors.surfaceTint,
-                    onPressed: () => _setRelativeDays(7),
-                  ),
-                  ActionChip(
-                    key: const Key('jar_deadline_30d'),
-                    label: const Text('+30 วัน'),
-                    backgroundColor: PocketPigColors.surfaceTint,
-                    onPressed: () => _setRelativeDays(30),
-                  ),
-                  ActionChip(
-                    key: const Key('jar_deadline_90d'),
-                    label: const Text('+90 วัน'),
-                    backgroundColor: PocketPigColors.surfaceTint,
-                    onPressed: () => _setRelativeDays(90),
-                  ),
-                  ActionChip(
-                    key: const Key('jar_deadline_pick'),
-                    avatar: const Icon(
-                      Icons.calendar_today_rounded,
-                      size: 14,
-                      color: PocketPigColors.pinkDeep,
-                    ),
-                    label: Text(
-                      _targetDate != null
-                          ? _formatDate(_targetDate!)
-                          : 'เลือกวันที่',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: PocketPigColors.pinkDeep,
-                      ),
-                    ),
-                    backgroundColor: PocketPigColors.surfaceTint,
-                    onPressed: _pickCustomDate,
-                  ),
-                ],
-              ),
-              if (previewDays != null && previewPerDay != null) ...<Widget>[
-                const SizedBox(height: 8),
-                Container(
-                  key: const Key('jar_editor_daily_preview'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: PocketPigColors.moneyGreenSoft,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    previewPerDay == 0
-                        ? '🎉 ยอดถึงเป้าหมายแล้วก่อนเส้นตาย ${_formatDate(_targetDate!)}'
-                        : '📅 เส้นตาย ${_formatDate(_targetDate!)} (เหลือ $previewDays วัน) • ต้องออมวันละ ${formatBaht(previewPerDay)}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: PocketPigColors.moneyGreenDark,
-                    ),
-                  ),
-                ),
-              ],
-
-              // 5. Optional Free Pastel Color Picker for the Jar
-              if (widget.showSkinPicker) ...<Widget>[
-                const SizedBox(height: 14),
-                const Text(
-                  'สีน้องหมูพาสเทล (ฟรี ไม่ใช้แต้ม)',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: PocketPigColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: PigSkin.freePastelSkins
-                      .map((PigSkin skin) {
-                        final selected = _selectedSkin == skin;
-                        return GestureDetector(
-                          key: Key('jar_editor_${skin.id}'),
-                          onTap: () => setState(() => _selectedSkin = skin),
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: RadialGradient(
-                                center: const Alignment(-0.3, -0.35),
-                                colors: <Color>[
-                                  skin.swatchLight,
-                                  skin.swatchMid,
-                                  skin.swatchDark,
-                                ],
-                              ),
-                              border: Border.all(
-                                color: selected
-                                    ? PocketPigColors.pinkDeep
-                                    : Colors.white,
-                                width: selected ? 2.6 : 1.8,
-                              ),
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color: skin.swatchDark.withValues(alpha: 0.28),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: selected
-                                ? const Icon(
-                                    Icons.check_rounded,
-                                    size: 16,
-                                    color: Colors.white,
-                                  )
-                                : null,
-                          ),
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: JarEditorDialog.goalPresets
+                      .map((int preset) {
+                        return CozySelectPill(
+                          label: formatBaht(preset),
+                          selected: liveGoal == preset,
+                          selectedGradient: const <Color>[
+                            Color(0xFF4CD495),
+                            PocketPigColors.moneyGreen,
+                          ],
+                          onTap: () {
+                            _goalController.text = preset.toString();
+                            setState(() => _goalError = null);
+                          },
                         );
                       })
                       .toList(growable: false),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 3. Goal Category (Cozy full-pill presets + custom input)
+          CozyFormSection(
+            title: 'หมวดหมู่เป้าหมาย',
+            emoji: '✨',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final preset in JarCategoryPreset.presets)
+                      CozySelectPill(
+                        pillKey: Key('jar_cat_${preset.label}'),
+                        emoji: preset.emoji,
+                        label: preset.label,
+                        selected: !_isCustomCategory &&
+                            _selectedCategory == preset.label,
+                        onTap: () => setState(() {
+                          _isCustomCategory = false;
+                          _selectedCategory = preset.label;
+                        }),
+                      ),
+                    CozySelectPill(
+                      pillKey: const Key('jar_cat_custom'),
+                      emoji: '✏️',
+                      label: 'พิมพ์เอง',
+                      selected: _isCustomCategory,
+                      selectedGradient: const <Color>[
+                        Color(0xFF4CD495),
+                        PocketPigColors.moneyGreen,
+                      ],
+                      onTap: () => setState(() => _isCustomCategory = true),
+                    ),
+                  ],
+                ),
+                if (_isCustomCategory) ...<Widget>[
+                  const SizedBox(height: 10),
+                  CozyTextField(
+                    fieldKey: const Key('jar_editor_custom_category_input'),
+                    controller: _customCategoryController,
+                    maxLength: 24,
+                    leadingIcon: Icons.edit_rounded,
+                    accentColor: PocketPigColors.moneyGreen,
+                    hintText: 'พิมพ์หมวดหมู่เอง เช่น คอนเสิร์ต, สัตว์เลี้ยง',
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 4. Target Date (Deadline) + Live Daily Savings Calculation
+          CozyFormSection(
+            title: 'วันกำหนดเส้นตาย',
+            emoji: '📅',
+            trailing: _targetDate != null
+                ? Text(
+                    _formatDate(_targetDate!),
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: PocketPigColors.pinkDeep,
+                    ),
+                  )
+                : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    CozySelectPill(
+                      pillKey: const Key('jar_deadline_none'),
+                      label: 'ไม่กำหนด',
+                      selected: _targetDate == null,
+                      selectedGradient: const <Color>[
+                        Color(0xFFA97490),
+                        PocketPigColors.textSecondary,
+                      ],
+                      onTap: () => setState(() => _targetDate = null),
+                    ),
+                    CozySelectPill(
+                      pillKey: const Key('jar_deadline_7d'),
+                      label: '+7 วัน',
+                      selected: _isRelativeDaysSelected(7),
+                      onTap: () => _setRelativeDays(7),
+                    ),
+                    CozySelectPill(
+                      pillKey: const Key('jar_deadline_30d'),
+                      label: '+30 วัน',
+                      selected: _isRelativeDaysSelected(30),
+                      onTap: () => _setRelativeDays(30),
+                    ),
+                    CozySelectPill(
+                      pillKey: const Key('jar_deadline_90d'),
+                      label: '+90 วัน',
+                      selected: _isRelativeDaysSelected(90),
+                      onTap: () => _setRelativeDays(90),
+                    ),
+                    CozySelectPill(
+                      pillKey: const Key('jar_deadline_pick'),
+                      icon: Icons.calendar_today_rounded,
+                      label: _targetDate != null
+                          ? _formatDate(_targetDate!)
+                          : 'เลือกวันที่',
+                      selected: _targetDate != null &&
+                          !_isRelativeDaysSelected(7) &&
+                          !_isRelativeDaysSelected(30) &&
+                          !_isRelativeDaysSelected(90),
+                      onTap: _pickCustomDate,
+                    ),
+                  ],
+                ),
+                if (previewDays != null && previewPerDay != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Container(
+                    key: const Key('jar_editor_daily_preview'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: <Color>[Color(0xFFECFCF3), Color(0xFFE0F9EC)],
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: PocketPigColors.moneyGreen.withValues(
+                          alpha: 0.32,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      previewPerDay == 0
+                          ? '🎉 ยอดถึงเป้าหมายแล้วก่อนเส้นตาย ${_formatDate(_targetDate!)}'
+                          : '✨ เหลือ $previewDays วัน • ต้องออมวันละ ${formatBaht(previewPerDay)}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: PocketPigColors.moneyGreenDark,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          // 5. Free Pastel Piggy Swatches (Live 3D snout orbs!)
+          if (widget.showSkinPicker) ...<Widget>[
+            const SizedBox(height: 12),
+            CozyFormSection(
+              title: 'สีน้องหมูพาสเทล',
+              emoji: '🎨',
+              trailing: const Text(
+                'ฟรี ไม่ใช้แต้ม',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: PocketPigColors.textMuted,
+                ),
+              ),
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: PigSkin.freePastelSkins
+                    .map((PigSkin skin) {
+                      final selected = _selectedSkin == skin;
+                      return GestureDetector(
+                        key: Key('jar_editor_${skin.id}'),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _selectedSkin = skin);
+                        },
+                        child: AnimatedScale(
+                          scale: selected ? 1.12 : 1.0,
+                          duration: const Duration(milliseconds: 150),
+                          curve: Curves.easeOutBack,
+                          child: _MiniPiggySwatchOrb(
+                            skin: skin,
+                            size: 38,
+                            selected: selected,
+                          ),
+                        ),
+                      );
+                    })
+                    .toList(growable: false),
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: Row(
+        children: <Widget>[
+          Expanded(
+            flex: 2,
+            child: CozySecondaryButton(
+              label: 'ยกเลิก',
+              onTap: () => Navigator.of(context).pop(),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 3,
+            child: CozyPrimaryButton(
+              buttonKey: const Key('jar_editor_submit_button'),
+              label: widget.submitLabel,
+              onTap: _submit,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniPiggySwatchOrb extends StatelessWidget {
+  const _MiniPiggySwatchOrb({
+    required this.skin,
+    required this.size,
+    this.selected = false,
+  });
+
+  final PigSkin skin;
+  final double size;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          center: const Alignment(-0.32, -0.35),
+          colors: <Color>[skin.swatchLight, skin.swatchMid, skin.swatchDark],
+        ),
+        border: Border.all(
+          color: selected ? PocketPigColors.pinkDeep : Colors.white,
+          width: selected ? 2.6 : 2.0,
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: (selected ? PocketPigColors.pinkPrimary : skin.swatchDark)
+                .withValues(alpha: selected ? 0.42 : 0.25),
+            blurRadius: selected ? 10 : 6,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Center(
+        child: Container(
+          width: size * 0.46,
+          height: size * 0.32,
+          decoration: BoxDecoration(
+            color: skin.swatchLight.withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              _dot(skin.swatchDark, size),
+              SizedBox(width: size * 0.08),
+              _dot(skin.swatchDark, size),
             ],
           ),
         ),
       ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('ยกเลิก'),
-        ),
-        FilledButton(
-          key: const Key('jar_editor_submit_button'),
-          style: FilledButton.styleFrom(
-            backgroundColor: PocketPigColors.pinkPrimary,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
-          onPressed: _submit,
-          child: Text(
-            widget.submitLabel,
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-        ),
-      ],
+    );
+  }
+
+  Widget _dot(Color color, double parentSize) {
+    return Container(
+      width: (parentSize * 0.075).clamp(2.4, 4.0),
+      height: (parentSize * 0.13).clamp(4.0, 6.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(999),
+      ),
     );
   }
 }

@@ -5,6 +5,7 @@ import '../../../../../domain/models/money_item.dart';
 import '../../../../../domain/models/pig_customization.dart';
 import '../../../../../domain/models/piggy_bank_jar.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
+import '../../../../core/widgets/cozy_dialog_components.dart';
 import '../../view_models/pocket_pig_view_model.dart';
 import 'floating_money_item.dart';
 import 'jar_editor_dialog.dart';
@@ -98,30 +99,56 @@ class _SavingsDetailsPageState extends State<SavingsDetailsPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: Text(
-            'ลบ "${jar.name}" ไหม?',
-            style: const TextStyle(fontWeight: FontWeight.w800),
+        return CozyModalShell(
+          title: 'ลบ "${jar.name}" ไหม?',
+          subtitle: 'ยืนยันการลบกระปุกออมเงิน',
+          headerBadge: const CozyHeaderOrb(
+            emoji: '🗑️',
+            colors: <Color>[
+              Color(0xFFFFD8DE),
+              Color(0xFFFF8BA0),
+              Color(0xFFE04860),
+            ],
           ),
-          content: Text(
-            jar.isActive
-                ? 'กระปุกนี้และประวัติภายในจะถูกลบออก แต่ยอดปลดล็อกของตกแต่งจะยังคงอยู่ครบ'
-                : 'กระปุกที่จัดเก็บไปแล้วนี้ (${formatBaht(jar.totalAmount)}) จะถูกลบออกจากประวัติ แต่ยอดปลดล็อกของตกแต่งจะยังคงอยู่ครบ',
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('ยกเลิก'),
-            ),
-            FilledButton(
-              key: const Key('confirm_delete_jar_button'),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFE0484D),
+          content: CozyFormSection(
+            title: 'รายละเอียดก่อนลบ',
+            emoji: '✨',
+            child: Text(
+              jar.isActive
+                  ? 'กระปุกนี้และประวัติภายในจะถูกลบออก แต่ยอดปลดล็อกของตกแต่งจะยังคงอยู่ครบ ✨'
+                  : 'กระปุกที่จัดเก็บไปแล้วนี้ (${formatBaht(jar.totalAmount)}) จะถูกลบออกจากประวัติ แต่ยอดปลดล็อกของตกแต่งจะยังคงอยู่ครบ ✨',
+              style: const TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+                color: PocketPigColors.textPrimary,
               ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('ลบกระปุก'),
             ),
-          ],
+          ),
+          actions: Row(
+            children: <Widget>[
+              Expanded(
+                flex: 2,
+                child: CozySecondaryButton(
+                  label: 'ยกเลิก',
+                  onTap: () => Navigator.of(dialogContext).pop(false),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 3,
+                child: CozyPrimaryButton(
+                  buttonKey: const Key('confirm_delete_jar_button'),
+                  label: 'ลบกระปุก',
+                  gradient: const <Color>[
+                    Color(0xFFFF7A86),
+                    Color(0xFFE0484D),
+                  ],
+                  onTap: () => Navigator.of(dialogContext).pop(true),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -165,24 +192,53 @@ class _SavingsDetailsPageState extends State<SavingsDetailsPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('ล้างข้อมูลกระปุกทั้งหมดไหม?'),
-          content: const Text(
-            'ยอดเงิน กระปุกปัจจุบัน กระปุกก่อนหน้า และของตกแต่งที่ปลดล็อกทั้งหมดจะถูกรีเซ็ตกลับเป็นเริ่มต้น',
+        return CozyModalShell(
+          title: 'ล้างข้อมูลกระปุกทั้งหมดไหม?',
+          subtitle: 'รีเซ็ตแอปกลับเป็นค่าเริ่มต้น',
+          headerBadge: const CozyHeaderOrb(
+            emoji: '🫧',
+            colors: <Color>[
+              Color(0xFFFFE0EC),
+              Color(0xFFFF98C0),
+              PocketPigColors.pinkDeep,
+            ],
           ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('ยกเลิก'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: PocketPigColors.pinkDeep,
+          content: const CozyFormSection(
+            title: 'สิ่งที่จะถูกรีเซ็ต',
+            emoji: '🫧',
+            child: Text(
+              'ยอดเงิน กระปุกปัจจุบัน กระปุกก่อนหน้า และของตกแต่งที่ปลดล็อกทั้งหมดจะถูกรีเซ็ตกลับเป็นเริ่มต้น',
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                fontWeight: FontWeight.w600,
+                color: PocketPigColors.textPrimary,
               ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('ล้างทั้งหมด'),
             ),
-          ],
+          ),
+          actions: Row(
+            children: <Widget>[
+              Expanded(
+                flex: 2,
+                child: CozySecondaryButton(
+                  label: 'ยกเลิก',
+                  onTap: () => Navigator.of(dialogContext).pop(false),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 3,
+                child: CozyPrimaryButton(
+                  label: 'ล้างทั้งหมด',
+                  gradient: const <Color>[
+                    PocketPigColors.pinkPrimary,
+                    PocketPigColors.pinkDeep,
+                  ],
+                  onTap: () => Navigator.of(dialogContext).pop(true),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -1595,52 +1651,23 @@ class _ActiveJarControlsCard extends StatelessWidget {
             runSpacing: 8,
             children: <Widget>[
               for (final preset in goalPresets)
-                ChoiceChip(
-                  label: Text(formatBaht(preset)),
+                CozySelectPill(
+                  label: formatBaht(preset),
                   selected: jar.goalAmount == preset,
-                  onSelected: (_) => onSelectGoal(preset),
-                  selectedColor: PocketPigColors.pinkPrimary,
-                  backgroundColor: PocketPigColors.surfaceTint,
-                  labelStyle: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: jar.goalAmount == preset
-                        ? Colors.white
-                        : PocketPigColors.textPrimary,
-                  ),
-                  side: BorderSide(
-                    color: jar.goalAmount == preset
-                        ? PocketPigColors.pinkPrimary
-                        : PocketPigColors.borderSoftPink,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
+                  onTap: () => onSelectGoal(preset),
                 ),
-              ChoiceChip(
-                key: const Key('custom_goal_button'),
-                label: Text(
-                  isCustomGoal
-                      ? 'กำหนดเอง (${formatBaht(jar.goalAmount)})'
-                      : '✏️ กำหนดเอง',
-                ),
+              CozySelectPill(
+                pillKey: const Key('custom_goal_button'),
+                emoji: '✏️',
+                label: isCustomGoal
+                    ? 'กำหนดเอง (${formatBaht(jar.goalAmount)})'
+                    : 'กำหนดเอง',
                 selected: isCustomGoal,
-                onSelected: (_) => onCustomGoal(),
-                selectedColor: PocketPigColors.moneyGreen,
-                backgroundColor: PocketPigColors.surfaceTint,
-                labelStyle: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: isCustomGoal
-                      ? Colors.white
-                      : PocketPigColors.pinkDeep,
-                ),
-                side: BorderSide(
-                  color: isCustomGoal
-                      ? PocketPigColors.moneyGreen
-                      : PocketPigColors.pinkPrimary,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                ),
+                selectedGradient: const <Color>[
+                  Color(0xFF4CD495),
+                  PocketPigColors.moneyGreen,
+                ],
+                onTap: onCustomGoal,
               ),
             ],
           ),
@@ -1739,51 +1766,61 @@ class _CustomGoalDialogState extends State<_CustomGoalDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text(
-        'ตั้งเป้าหมายการออมแบบกำหนดเอง',
-        style: TextStyle(fontWeight: FontWeight.w800),
-      ),
-      content: TextField(
-        key: const Key('custom_goal_input'),
-        controller: _controller,
-        autofocus: true,
-        keyboardType: TextInputType.number,
-        inputFormatters: <TextInputFormatter>[
-          FilteringTextInputFormatter.digitsOnly,
+    return CozyModalShell(
+      title: 'ตั้งเป้าหมายแบบกำหนดเอง',
+      subtitle: 'ใส่จำนวนเงินเป้าหมายที่อยากออมให้ถึง',
+      headerBadge: const CozyHeaderOrb(
+        emoji: '🎯',
+        colors: <Color>[
+          Color(0xFFD5FDE9),
+          Color(0xFF7BE8B4),
+          PocketPigColors.moneyGreen,
         ],
-        onChanged: (_) => setState(() => _error = null),
-        onSubmitted: (_) => _submit(),
-        decoration: InputDecoration(
-          prefixText: '฿ ',
-          prefixStyle: const TextStyle(
-            fontWeight: FontWeight.w900,
-            color: PocketPigColors.moneyGreenDark,
-          ),
-          hintText: 'เช่น 3500',
+      ),
+      content: CozyFormSection(
+        title: 'เป้าหมายการออม (บาท)',
+        emoji: '💰',
+        child: CozyTextField(
+          fieldKey: const Key('custom_goal_input'),
+          controller: _controller,
+          autofocus: true,
+          prefixText: '฿',
+          prefixColor: PocketPigColors.moneyGreenDark,
+          accentColor: PocketPigColors.moneyGreen,
+          keyboardType: TextInputType.number,
+          inputFormatters: <TextInputFormatter>[
+            FilteringTextInputFormatter.digitsOnly,
+          ],
+          hintText: 'เช่น 3,500',
           errorText: _error,
-          filled: true,
-          fillColor: PocketPigColors.surfaceTint,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: PocketPigColors.borderSoftPink),
-          ),
+          onChanged: (_) => setState(() => _error = null),
+          onSubmitted: (_) => _submit(),
         ),
       ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('ยกเลิก'),
-        ),
-        FilledButton(
-          key: const Key('custom_goal_save_button'),
-          style: FilledButton.styleFrom(
-            backgroundColor: PocketPigColors.pinkPrimary,
+      actions: Row(
+        children: <Widget>[
+          Expanded(
+            flex: 2,
+            child: CozySecondaryButton(
+              label: 'ยกเลิก',
+              onTap: () => Navigator.of(context).pop(),
+            ),
           ),
-          onPressed: _submit,
-          child: const Text('ตั้งเป้าหมาย'),
-        ),
-      ],
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 3,
+            child: CozyPrimaryButton(
+              buttonKey: const Key('custom_goal_save_button'),
+              label: 'ตั้งเป้าหมาย',
+              gradient: const <Color>[
+                Color(0xFF4CD495),
+                PocketPigColors.moneyGreen,
+              ],
+              onTap: _submit,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

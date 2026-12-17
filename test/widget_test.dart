@@ -991,4 +991,63 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 4));
   });
+
+  testWidgets(
+      'Cozy JarEditorDialog and WithdrawDialog render cleanly on compact mobile with zero overflow',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    // Open JarEditorDialog on compact 375x812 viewport
+    await tester.tap(find.byKey(const Key('home_add_jar_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(find.byKey(const Key('jar_editor_name_input')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('jar_cat_custom')));
+    await tester.tap(find.byKey(const Key('jar_cat_custom')));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('jar_deadline_30d')));
+    await tester.tap(find.byKey(const Key('jar_deadline_30d')));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('jar_editor_skin_mint')));
+    await tester.tap(find.byKey(const Key('jar_editor_skin_mint')));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // Close JarEditorDialog
+    await tester.tap(find.byKey(const Key('jar_editor_submit_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Deposit ฿500 then open WithdrawDialog on compact 375x812 viewport
+    await tester.tap(find.byKey(const Key('money_note_500')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    await tester.tap(find.byKey(const Key('withdraw_pig_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 280));
+    await tester.enterText(
+      find.byKey(const Key('withdraw_amount_input')),
+      '200',
+    );
+    await tester.tap(find.byKey(const Key('withdraw_next_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.byKey(const Key('withdraw_mindful_reminder_box')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 4));
+  });
 }

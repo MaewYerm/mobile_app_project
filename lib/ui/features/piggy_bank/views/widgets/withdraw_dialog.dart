@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../domain/models/money_item.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
+import '../../../../core/widgets/cozy_dialog_components.dart';
 import '../../view_models/pocket_pig_view_model.dart';
 
 /// Result returned when the user confirms a withdrawal ("แคะกระปุก").
@@ -19,8 +20,8 @@ class WithdrawResult {
   final String? note;
 }
 
-/// Two-step mindful withdrawal ("แคะกระปุก") dialog:
-/// Step 1: Enter amount (validated <= balance), pick a reason tag & optional note.
+/// Cute & cozy two-step mindful withdrawal ("แคะกระปุก") modal:
+/// Step 1: Enter amount (validated <= balance), pick a reason pill & optional note.
 /// Step 2: Gentle rotating mindful reminder showing goal impact before confirming.
 class WithdrawDialog extends StatefulWidget {
   const WithdrawDialog({super.key, required this.viewModel});
@@ -128,126 +129,94 @@ class _WithdrawDialogState extends State<WithdrawDialog> {
     final liveAmount = _parseInput(_amountController.text);
     final willCry = (_isConfirmStep ? _parsedAmount : liveAmount) > 500;
 
-    return AlertDialog(
-      titlePadding: const EdgeInsets.fromLTRB(22, 20, 22, 8),
-      contentPadding: const EdgeInsets.fromLTRB(22, 6, 22, 10),
-      actionsPadding: const EdgeInsets.fromLTRB(18, 6, 18, 16),
-      title: Row(
-        children: <Widget>[
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: willCry
-                  ? const Color(0xFFFFE5E8)
-                  : const Color(0xFFFFEFE6),
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Text(
-                _isConfirmStep
-                    ? (willCry ? '😭' : '🥺')
-                    : '🐷',
-                style: const TextStyle(fontSize: 20),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return CozyModalShell(
+      title: _isConfirmStep ? 'คิดดูอีกทีนะคนเก่ง~' : 'แคะกระปุก',
+      subtitle: '${jar.name} • คงเหลือ ${formatBaht(_maxBalance)}',
+      headerBadge: CozyHeaderOrb(
+        emoji: _isConfirmStep ? (willCry ? '😭' : '🥺') : '🐷',
+        colors: willCry
+            ? const <Color>[
+                Color(0xFFFFE1E5),
+                Color(0xFFFF9EA8),
+                Color(0xFFE5535C),
+              ]
+            : const <Color>[
+                Color(0xFFFFE8DA),
+                Color(0xFFFFB28A),
+                Color(0xFFEF7A45),
+              ],
+      ),
+      content: _isConfirmStep
+          ? _buildReminderStep(jar.totalAmount, jar.goalAmount, willCry)
+          : _buildInputStep(liveAmount, willCry),
+      actions: _isConfirmStep
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(
-                  _isConfirmStep ? 'คิดดูอีกทีนะคนเก่ง~' : 'แคะกระปุก',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    color: PocketPigColors.textPrimary,
+                CozyPrimaryButton(
+                  buttonKey: const Key('withdraw_cancel_mindful_button'),
+                  label: 'เก็บไว้ก่อนดีกว่า 💗',
+                  gradient: const <Color>[
+                    Color(0xFF4CD495),
+                    PocketPigColors.moneyGreen,
+                  ],
+                  onTap: () => Navigator.of(context).pop(),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: CozySecondaryButton(
+                        label: 'แก้ไขจำนวน',
+                        onTap: () => setState(() => _isConfirmStep = false),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: CozySecondaryButton(
+                        buttonKey: const Key('withdraw_confirm_button'),
+                        label: 'ยืนยันแคะกระปุก',
+                        textColor: willCry
+                            ? const Color(0xFFD63B42)
+                            : const Color(0xFFC85D2A),
+                        borderColor: willCry
+                            ? const Color(0xFFFFB5BA)
+                            : const Color(0xFFFFC9A8),
+                        fillColor: willCry
+                            ? const Color(0xFFFFF0F1)
+                            : const Color(0xFFFFF5EE),
+                        onTap: _confirmWithdraw,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              children: <Widget>[
+                Expanded(
+                  flex: 2,
+                  child: CozySecondaryButton(
+                    label: 'ยกเลิก',
+                    onTap: () => Navigator.of(context).pop(),
                   ),
                 ),
-                Text(
-                  '${jar.name} • คงเหลือ ${formatBaht(_maxBalance)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: PocketPigColors.textSecondary,
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 3,
+                  child: CozyPrimaryButton(
+                    buttonKey: const Key('withdraw_next_button'),
+                    label: 'ถัดไป',
+                    gradient: const <Color>[
+                      Color(0xFFFF967D),
+                      Color(0xFFE5594E),
+                    ],
+                    onTap: _proceedToReminderStep,
                   ),
                 ),
               ],
             ),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: 380,
-        child: SingleChildScrollView(
-          child: _isConfirmStep
-              ? _buildReminderStep(jar.totalAmount, jar.goalAmount, willCry)
-              : _buildInputStep(liveAmount, willCry),
-        ),
-      ),
-      actions: _isConfirmStep
-          ? <Widget>[
-              TextButton(
-                onPressed: () => setState(() => _isConfirmStep = false),
-                child: const Text('แก้ไขจำนวน'),
-              ),
-              OutlinedButton(
-                key: const Key('withdraw_cancel_mindful_button'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: PocketPigColors.moneyGreenDark,
-                  side: const BorderSide(color: PocketPigColors.moneyGreen),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text(
-                  'เก็บไว้ก่อนดีกว่า 💗',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-              FilledButton(
-                key: const Key('withdraw_confirm_button'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: willCry
-                      ? const Color(0xFFE0484D)
-                      : const Color(0xFFEF7A45),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                onPressed: _confirmWithdraw,
-                child: const Text(
-                  'ยืนยันแคะกระปุก',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ]
-          : <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('ยกเลิก'),
-              ),
-              FilledButton(
-                key: const Key('withdraw_next_button'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFEF6C57),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                onPressed: _proceedToReminderStep,
-                child: const Text(
-                  'ถัดไป',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ],
     );
   }
 
@@ -256,7 +225,8 @@ class _WithdrawDialogState extends State<WithdrawDialog> {
     final quickOptions = <({String label, int value})>[
       if (_maxBalance >= 100) (label: '฿100', value: 100),
       if (_maxBalance >= 500) (label: '฿500', value: 500),
-      if (half > 0 && half != 100 && half != 500) (label: 'ครึ่งหนึ่ง', value: half),
+      if (half > 0 && half != 100 && half != 500)
+        (label: 'ครึ่งหนึ่ง', value: half),
       (label: 'ทั้งหมด', value: _maxBalance),
     ];
 
@@ -264,154 +234,127 @@ class _WithdrawDialogState extends State<WithdrawDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TextField(
-          key: const Key('withdraw_amount_input'),
-          controller: _amountController,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: <TextInputFormatter>[
-            FilteringTextInputFormatter.digitsOnly,
-          ],
-          onChanged: (String v) {
-            setState(() {
-              _parsedAmount = _parseInput(v);
-              _errorText = null;
-            });
-          },
-          onSubmitted: (_) => _proceedToReminderStep(),
-          decoration: InputDecoration(
-            prefixText: '฿ ',
-            prefixStyle: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: Color(0xFFE0484D),
-            ),
-            hintText: 'จำนวนเงิน (ไม่เกิน ${formatBaht(_maxBalance)})',
-            errorText: _errorText,
-            filled: true,
-            fillColor: PocketPigColors.surfaceTint,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(18),
-              borderSide: const BorderSide(color: PocketPigColors.borderSoftPink),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: quickOptions
-              .map((({String label, int value}) opt) {
-                return ActionChip(
-                  label: Text(
-                    opt.label,
-                    style: const TextStyle(
+        CozyFormSection(
+          title: 'จำนวนเงินที่ต้องการแคะ',
+          emoji: '💸',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              CozyTextField(
+                fieldKey: const Key('withdraw_amount_input'),
+                controller: _amountController,
+                autofocus: true,
+                prefixText: '฿',
+                prefixColor: const Color(0xFFE0484D),
+                accentColor: const Color(0xFFEF6C57),
+                keyboardType: TextInputType.number,
+                inputFormatters: <TextInputFormatter>[
+                  FilteringTextInputFormatter.digitsOnly,
+                ],
+                hintText: 'ไม่เกิน ${formatBaht(_maxBalance)}',
+                errorText: _errorText,
+                onChanged: (String v) {
+                  setState(() {
+                    _parsedAmount = _parseInput(v);
+                    _errorText = null;
+                  });
+                },
+                onSubmitted: (_) => _proceedToReminderStep(),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: quickOptions
+                    .map((({String label, int value}) opt) {
+                      return CozySelectPill(
+                        label: opt.label,
+                        selected: liveAmount == opt.value,
+                        selectedGradient: const <Color>[
+                          Color(0xFFFF967D),
+                          Color(0xFFE5594E),
+                        ],
+                        onTap: () => _setQuickAmount(opt.value),
+                      );
+                    })
+                    .toList(growable: false),
+              ),
+              if (liveAmount > 0 && liveAmount <= _maxBalance) ...<Widget>[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: willCry
+                        ? const Color(0xFFFFECEF)
+                        : const Color(0xFFFFF4EA),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    willCry
+                        ? '😭 ถอนเกิน ฿500 น้องหมูจะร้องไห้หนักเลยนะ!'
+                        : '🥺 ถอนไม่เกิน ฿500 น้องหมูจะแอบทำหน้าเศร้าหน่อยๆ นะ',
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: PocketPigColors.textPrimary,
+                      color: willCry
+                          ? const Color(0xFFC6323B)
+                          : const Color(0xFFB55A1F),
                     ),
                   ),
-                  backgroundColor: PocketPigColors.surfaceTint,
-                  side: const BorderSide(color: PocketPigColors.borderSoftPink),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  onPressed: () => _setQuickAmount(opt.value),
-                );
-              })
-              .toList(growable: false),
-        ),
-        if (liveAmount > 0 && liveAmount <= _maxBalance) ...<Widget>[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: willCry
-                  ? const Color(0xFFFFECEF)
-                  : const Color(0xFFFFF4EA),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(
-              willCry
-                  ? '😭 ถอนเกิน ฿500 น้องหมูจะร้องไห้หนักเลยนะ!'
-                  : '🥺 ถอนไม่เกิน ฿500 น้องหมูจะแอบทำหน้าเศร้าหน่อยๆ นะ',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: willCry
-                    ? const Color(0xFFC6323B)
-                    : const Color(0xFFB55A1F),
-              ),
-            ),
+                ),
+              ],
+            ],
           ),
-        ],
-        const SizedBox(height: 14),
-        const Text(
-          'เหตุผลในการแคะกระปุก',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w800,
-            color: PocketPigColors.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 7,
-          runSpacing: 7,
-          children: WithdrawReasonTag.presets
-              .map((WithdrawReasonTag tag) {
-                final selected = _selectedReason == tag.label;
-                return ChoiceChip(
-                  key: Key('withdraw_reason_${tag.label}'),
-                  label: Text('${tag.emoji} ${tag.label}'),
-                  selected: selected,
-                  onSelected: (_) => setState(() => _selectedReason = tag.label),
-                  selectedColor: PocketPigColors.pinkPrimary,
-                  backgroundColor: PocketPigColors.surfaceTint,
-                  labelStyle: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : PocketPigColors.textPrimary,
-                  ),
-                  side: BorderSide(
-                    color: selected
-                        ? PocketPigColors.pinkPrimary
-                        : PocketPigColors.borderSoftPink,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                );
-              })
-              .toList(growable: false),
         ),
         const SizedBox(height: 12),
-        TextField(
-          key: const Key('withdraw_note_input'),
-          controller: _noteController,
-          maxLength: 60,
-          decoration: InputDecoration(
-            labelText: 'โน้ตสั้นๆ (ไม่บังคับ)',
-            hintText: 'เช่น ซื้อยา, ค่ารถกลับบ้าน, ชานมไข่มุก',
-            filled: true,
-            fillColor: PocketPigColors.surfaceTint,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: PocketPigColors.borderSoftPink),
-            ),
+        CozyFormSection(
+          title: 'เหตุผล & โน้ตสั้นๆ',
+          emoji: '📝',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Wrap(
+                spacing: 7,
+                runSpacing: 8,
+                children: WithdrawReasonTag.presets
+                    .map((WithdrawReasonTag tag) {
+                      return CozySelectPill(
+                        pillKey: Key('withdraw_reason_${tag.label}'),
+                        emoji: tag.emoji,
+                        label: tag.label,
+                        selected: _selectedReason == tag.label,
+                        onTap: () =>
+                            setState(() => _selectedReason = tag.label),
+                      );
+                    })
+                    .toList(growable: false),
+              ),
+              const SizedBox(height: 10),
+              CozyTextField(
+                fieldKey: const Key('withdraw_note_input'),
+                controller: _noteController,
+                maxLength: 60,
+                leadingIcon: Icons.sticky_note_2_rounded,
+                hintText: 'โน้ตสั้นๆ เช่น ซื้อยา, ค่ารถกลับบ้าน, ชานม',
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 10),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
             color: PocketPigColors.moneyGreenSoft,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: const Text(
             '✨ ยอดปลดล็อกของตกแต่งจะแยกจากยอดคงเหลือ ของที่ปลดล็อกแล้วจะไม่หายไป',
             style: TextStyle(
               fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: PocketPigColors.moneyGreenDark,
             ),
           ),
@@ -421,7 +364,8 @@ class _WithdrawDialogState extends State<WithdrawDialog> {
   }
 
   Widget _buildReminderStep(int currentBalance, int goalAmount, bool willCry) {
-    final afterBalance = (currentBalance - _parsedAmount).clamp(0, currentBalance);
+    final afterBalance =
+        (currentBalance - _parsedAmount).clamp(0, currentBalance);
     final afterToGoal =
         goalAmount > afterBalance ? goalAmount - afterBalance : 0;
     final note = _noteController.text.trim();
@@ -432,12 +376,12 @@ class _WithdrawDialogState extends State<WithdrawDialog> {
       children: <Widget>[
         Container(
           key: const Key('withdraw_mindful_reminder_box'),
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
             color: willCry
                 ? const Color(0xFFFFEEF0)
                 : const Color(0xFFFFF5EB),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(
               color: willCry
                   ? const Color(0xFFFFB8C0)
@@ -449,20 +393,16 @@ class _WithdrawDialogState extends State<WithdrawDialog> {
             _reminderMessage,
             style: const TextStyle(
               fontSize: 14,
-              height: 1.45,
+              height: 1.5,
               fontWeight: FontWeight.w800,
               color: PocketPigColors.textPrimary,
             ),
           ),
         ),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: PocketPigColors.surfaceTint,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: PocketPigColors.borderSoftPink),
-          ),
+        CozyFormSection(
+          title: 'สรุปรายการแคะกระปุก',
+          emoji: '🧾',
           child: Column(
             children: <Widget>[
               _summaryRow(
