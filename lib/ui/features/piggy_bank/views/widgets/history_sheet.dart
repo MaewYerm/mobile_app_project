@@ -3,16 +3,24 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../domain/models/money_item.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
 import '../../view_models/pocket_pig_view_model.dart';
-import 'floating_money_item.dart';
+import 'savings_details_page.dart';
 
-/// Friendly rounded bottom sheet displaying deposit history, goal presets,
-/// undo last deposit, and a guarded reset action.
-class HistorySheet extends StatelessWidget {
+/// Friendly rounded bottom sheet displaying Deposit (+) / Withdrawal (-)
+/// history with All / Deposits / Withdrawals filters, goal presets, undo,
+/// and guarded reset.
+class HistorySheet extends StatefulWidget {
   const HistorySheet({super.key, required this.viewModel});
 
   final PocketPigViewModel viewModel;
 
+  @override
+  State<HistorySheet> createState() => _HistorySheetState();
+}
+
+class _HistorySheetState extends State<HistorySheet> {
   static const List<int> _goalPresets = <int>[1000, 10000, 50000, 100000];
+
+  HistoryFilter _filter = HistoryFilter.all;
 
   Future<void> _confirmReset(BuildContext context) async {
     final confirmed = await showDialog<bool>(
@@ -41,7 +49,7 @@ class HistorySheet extends StatelessWidget {
     );
 
     if (confirmed == true) {
-      viewModel.resetPiggyBank();
+      widget.viewModel.resetPiggyBank();
     }
   }
 
@@ -54,10 +62,20 @@ class HistorySheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final viewModel = widget.viewModel;
     return ListenableBuilder(
       listenable: viewModel,
       builder: (BuildContext context, Widget? child) {
-        final records = viewModel.records;
+        final allRecords = viewModel.records;
+        final filtered = switch (_filter) {
+          HistoryFilter.all => allRecords,
+          HistoryFilter.depositsOnly => allRecords
+              .where((DepositRecord r) => r.isDeposit)
+              .toList(growable: false),
+          HistoryFilter.withdrawalsOnly => allRecords
+              .where((DepositRecord r) => r.isWithdrawal)
+              .toList(growable: false),
+        };
 
         return SafeArea(
           top: false,
@@ -67,7 +85,6 @@ class HistorySheet extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                // Cute rounded drag handle
                 Center(
                   child: Container(
                     width: 44,
@@ -80,19 +97,18 @@ class HistorySheet extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
 
-                // Sheet header
                 Row(
                   children: <Widget>[
-                    const Text(
-                      'กระปุกของฉัน',
-                      style: TextStyle(
+                    Text(
+                      viewModel.currentJar.name,
+                      style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
                         color: PocketPigColors.textPrimary,
                       ),
                     ),
                     const Spacer(),
-                    if (records.isNotEmpty)
+                    if (allRecords.isNotEmpty)
                       TextButton.icon(
                         onPressed: viewModel.undoLastDeposit,
                         icon: const Icon(Icons.undo_rounded, size: 18),
@@ -174,13 +190,65 @@ class HistorySheet extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
-                // Deposit list (lazy ListView.separated)
+                // Filter bar: ทั้งหมด / เฉพาะฝาก / เฉพาะถอน
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    ChoiceChip(
+                      key: const Key('sheet_filter_all'),
+                      label: const Text('ทั้งหมด'),
+                      selected: _filter == HistoryFilter.all,
+                      onSelected: (_) =>
+                          setState(() => _filter = HistoryFilter.all),
+                      selectedColor: PocketPigColors.pinkPrimary,
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: _filter == HistoryFilter.all
+                            ? Colors.white
+                            : PocketPigColors.textPrimary,
+                      ),
+                    ),
+                    ChoiceChip(
+                      key: const Key('sheet_filter_deposits'),
+                      label: const Text('เฉพาะฝาก (+)'),
+                      selected: _filter == HistoryFilter.depositsOnly,
+                      onSelected: (_) =>
+                          setState(() => _filter = HistoryFilter.depositsOnly),
+                      selectedColor: PocketPigColors.moneyGreen,
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: _filter == HistoryFilter.depositsOnly
+                            ? Colors.white
+                            : PocketPigColors.textPrimary,
+                      ),
+                    ),
+                    ChoiceChip(
+                      key: const Key('sheet_filter_withdrawals'),
+                      label: const Text('เฉพาะถอน (-)'),
+                      selected: _filter == HistoryFilter.withdrawalsOnly,
+                      onSelected: (_) => setState(
+                        () => _filter = HistoryFilter.withdrawalsOnly,
+                      ),
+                      selectedColor: const Color(0xFFE0484D),
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: _filter == HistoryFilter.withdrawalsOnly
+                            ? Colors.white
+                            : PocketPigColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+
+                // Filtered Deposit (+) / Withdrawal (-) list
                 Flexible(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 260),
-                    child: records.isEmpty
+                    child: filtered.isEmpty
                         ? Container(
                             padding: const EdgeInsets.symmetric(vertical: 28),
                             alignment: Alignment.center,
@@ -188,10 +256,12 @@ class HistorySheet extends StatelessWidget {
                               color: PocketPigColors.surfaceTint,
                               borderRadius: BorderRadius.circular(22),
                             ),
-                            child: const Text(
-                              'ยังไม่มีรายการหยอดกระปุก ลองกดเหรียญ แบงค์ หรือเช็คเงินสดดูนะ 🐷',
+                            child: Text(
+                              _filter == HistoryFilter.withdrawalsOnly
+                                  ? 'ยังไม่มีรายการถอนในกระปุกนี้ 🎉'
+                                  : 'ยังไม่มีรายการหยอดกระปุก ลองกดเหรียญ แบงค์ หรือเช็คเงินสดดูนะ 🐷',
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: PocketPigColors.textSecondary,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -199,86 +269,20 @@ class HistorySheet extends StatelessWidget {
                           )
                         : ListView.separated(
                             shrinkWrap: true,
-                            itemCount: records.length,
+                            itemCount: filtered.length,
                             separatorBuilder: (BuildContext _, int _) =>
                                 const SizedBox(height: 8),
                             itemBuilder: (BuildContext context, int index) {
-                              final record = records[index];
-                              final item = record.item;
-                              final title = switch (item.kind) {
-                                MoneyKind.coin => 'หยอดเหรียญ ${item.label}',
-                                MoneyKind.banknote => 'หยอดแบงค์ ${item.label}',
-                                MoneyKind.cashCheck =>
-                                  'หยอดเช็คเงินสด ${item.label}',
-                              };
-                              return Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: PocketPigColors.surfaceGlass,
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color: PocketPigColors.borderSoftPink
-                                        .withValues(alpha: 0.75),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: <Widget>[
-                                    SizedBox(
-                                      width: 58,
-                                      height: 36,
-                                      child: Center(
-                                        child: MoneyVisual(
-                                          item: item,
-                                          width: item.isCoin ? 34 : 56,
-                                          height: item.isCoin ? 34 : 32,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: <Widget>[
-                                          Text(
-                                            title,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              color:
-                                                  PocketPigColors.textPrimary,
-                                            ),
-                                          ),
-                                          Text(
-                                            _formatTime(record.timestamp),
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: PocketPigColors.textMuted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Text(
-                                      '+${formatBaht(item.value)}',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w900,
-                                        color: item.isCoin
-                                            ? PocketPigColors.coinInk
-                                            : PocketPigColors.moneyGreen,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                              final record = filtered[index];
+                              return TransactionHistoryTile(
+                                record: record,
+                                timestampLabel: _formatTime(record.timestamp),
                               );
                             },
                           ),
                   ),
                 ),
-                if (records.isNotEmpty) ...<Widget>[
+                if (allRecords.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 12),
                   Align(
                     alignment: Alignment.centerRight,

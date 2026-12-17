@@ -659,10 +659,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     await tester.enterText(
-      find.byKey(const Key('next_jar_name_input')),
+      find.byKey(const Key('jar_editor_name_input')),
       'ทริปญี่ปุ่น',
     );
-    await tester.tap(find.byKey(const Key('confirm_archive_jar_button')));
+    await tester.tap(find.byKey(const Key('jar_editor_submit_button')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
 
@@ -671,6 +671,17 @@ void main() {
     expect(find.byKey(const Key('jar_selector_jar_1')), findsOneWidget);
     expect(find.byKey(const Key('previous_jars_empty_hint')), findsNothing);
     expect(find.text('สะสมรวม ฿100'), findsOneWidget);
+
+    // Custom goal amount on active Jar #2 -> ฿3,500
+    await tester.ensureVisible(find.byKey(const Key('custom_goal_button')));
+    await tester.tap(find.byKey(const Key('custom_goal_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.enterText(find.byKey(const Key('custom_goal_input')), '3500');
+    await tester.tap(find.byKey(const Key('custom_goal_save_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('/ เป้าหมาย ฿3,500'), findsOneWidget);
 
     // Switch to Home tab and deposit ฿50 into Jar #2 ("ทริปญี่ปุ่น")
     await tester.tap(find.byKey(const Key('nav_tab_home')));
@@ -695,13 +706,30 @@ void main() {
     expect(find.text('หยอดแบงค์ ฿100'), findsOneWidget);
     expect(find.text('หยอดแบงค์ ฿50'), findsNothing);
 
-    // Select current Jar #2 again -> switches back to "ทริปญี่ปุ่น" (฿50)
-    await tester.tap(find.byKey(const Key('jar_selector_jar_2')));
+    // Edit archived Jar #1 name & goal
+    await tester.tap(find.byKey(const Key('edit_jar_button')));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
-    expect(find.byKey(const Key('selected_jar_detail_jar_2')), findsOneWidget);
-    expect(find.text('หยอดแบงค์ ฿50'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('jar_editor_name_input')),
+      'กระปุกเก่าที่แก้แล้ว',
+    );
+    await tester.tap(find.byKey(const Key('jar_editor_submit_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('กระปุกเก่าที่แก้แล้ว'), findsOneWidget);
 
-    // Verify lifetime unlock (flower at ฿100 from Jar #1) is preserved in Wardrobe tab
+    // Delete archived Jar #1 -> removed from selector, active Jar #2 remains
+    await tester.tap(find.byKey(const Key('delete_jar_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byKey(const Key('confirm_delete_jar_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('jar_selector_jar_1')), findsNothing);
+    expect(find.byKey(const Key('selected_jar_detail_jar_2')), findsOneWidget);
+
+    // Verify lifetime unlock (flower at ฿100 from deleted Jar #1) is STILL preserved in Wardrobe tab
     await tester.tap(find.byKey(const Key('nav_tab_wardrobe')));
     await tester.pump(const Duration(milliseconds: 320));
     await tester.ensureVisible(find.byKey(const Key('head_flower')));
@@ -713,6 +741,246 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('Free pastel piggy bank skins can be equipped immediately at ฿0',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('nav_tab_wardrobe')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    for (final skin in const <PigSkin>[
+      PigSkin.mint,
+      PigSkin.peach,
+      PigSkin.lavender,
+      PigSkin.aqua,
+    ]) {
+      await tester.ensureVisible(find.byKey(Key(skin.id)));
+      await tester.tap(find.byKey(Key(skin.id)));
+      await tester.pump();
+      expect(
+        tester
+            .widget<PiggyBank3D>(
+              find.byKey(const Key('wardrobe_preview_piggy_3d')),
+            )
+            .customization
+            .skin,
+        skin,
+      );
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets(
+      'Withdraw (แคะกระปุก) triggers sad (<=500) & crying (>500), shows mindful reminder, filters +/- history, and preserves unlock progress',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    // Deposit ฿1,000 (unlocks sunglasses at ฿1,000)
+    await tester.tap(find.byKey(const Key('money_note_1000')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('฿1,000'), findsOneWidget);
+
+    // 1. Withdraw ฿300 (<= 500) with reason "ค่าอาหาร" & note -> Sad mood
+    await tester.tap(find.byKey(const Key('withdraw_pig_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.enterText(
+      find.byKey(const Key('withdraw_amount_input')),
+      '300',
+    );
+    await tester.tap(find.byKey(const Key('withdraw_reason_ค่าอาหาร')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const Key('withdraw_note_input')),
+      'ก๋วยเตี๋ยว',
+    );
+    await tester.tap(find.byKey(const Key('withdraw_next_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Verify mindful reminder step appears before confirmation
+    expect(
+      find.byKey(const Key('withdraw_mindful_reminder_box')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('withdraw_confirm_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    expect(find.text('฿700'), findsOneWidget);
+    expect(
+      tester.widget<PiggyBank3D>(find.byKey(const Key('active_piggy_3d'))).mood,
+      PigMood.sad,
+    );
+
+    // Pump across sad eyes & tear bead animation frames
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+
+    // 2. Withdraw ฿600 (> 500) with reason "ฉุกเฉิน" -> Crying mood
+    await tester.tap(find.byKey(const Key('withdraw_pig_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.enterText(
+      find.byKey(const Key('withdraw_amount_input')),
+      '600',
+    );
+    await tester.tap(find.byKey(const Key('withdraw_reason_ฉุกเฉิน')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('withdraw_next_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      find.byKey(const Key('withdraw_mindful_reminder_box')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('withdraw_confirm_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    expect(find.text('฿100'), findsOneWidget);
+    expect(
+      tester.widget<PiggyBank3D>(find.byKey(const Key('active_piggy_3d'))).mood,
+      PigMood.crying,
+    );
+
+    // Pump across streaming 3D tears animation frames
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+
+    // 3. Verify separated unlock progress: Sunglasses (฿1,000) STILL unlocked even at ฿100 balance!
+    await tester.tap(find.byKey(const Key('nav_tab_wardrobe')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.ensureVisible(find.byKey(const Key('eye_sunglasses')));
+    await tester.tap(find.byKey(const Key('eye_sunglasses')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<PiggyBank3D>(
+            find.byKey(const Key('wardrobe_preview_piggy_3d')),
+          )
+          .customization
+          .eyewear,
+      PigEyewear.sunglasses,
+    );
+
+    // 4. Verify Savings Details shows +/- history with reason, note, and working filters
+    await tester.tap(find.byKey(const Key('nav_tab_savings')));
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.text('-฿300'), findsOneWidget);
+    expect(find.text('-฿600'), findsOneWidget);
+    expect(find.text('โน้ต: ก๋วยเตี๋ยว'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('history_filter_deposits')));
+    await tester.tap(find.byKey(const Key('history_filter_deposits')));
+    await tester.pump();
+    expect(find.text('+฿1,000'), findsOneWidget);
+    expect(find.text('-฿300'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('history_filter_withdrawals')));
+    await tester.pump();
+    expect(find.text('-฿300'), findsOneWidget);
+    expect(find.text('-฿600'), findsOneWidget);
+    expect(find.text('+฿1,000'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 8));
+  });
+
+  testWidgets(
+      'Multiple simultaneous active jars peek on Home carousel with custom category and daily target calculation',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    // Create 2nd simultaneous active jar via Home "+ กระปุกใหม่" button
+    await tester.tap(find.byKey(const Key('home_add_jar_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    await tester.enterText(
+      find.byKey(const Key('jar_editor_name_input')),
+      'กันดั้มตัวโปรด',
+    );
+    await tester.enterText(
+      find.byKey(const Key('jar_editor_goal_input')),
+      '3000',
+    );
+    // Pick custom category and type our own
+    await tester.ensureVisible(find.byKey(const Key('jar_cat_custom')));
+    await tester.tap(find.byKey(const Key('jar_cat_custom')));
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const Key('jar_editor_custom_category_input')),
+      'โมเดลสะสม',
+    );
+    // Set +30 days target date -> 3000 / 30 = ฿100/day
+    await tester.ensureVisible(find.byKey(const Key('jar_deadline_30d')));
+    await tester.tap(find.byKey(const Key('jar_deadline_30d')));
+    await tester.pump();
+    expect(find.byKey(const Key('jar_editor_daily_preview')), findsOneWidget);
+    expect(find.textContaining('฿100'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('jar_editor_submit_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    // Jar #2 is centered & active, while Jar #1 peeks beside it on the Home carousel!
+    expect(find.byKey(const Key('active_piggy_3d')), findsOneWidget);
+    expect(find.byKey(const Key('peeking_piggy_jar_1')), findsOneWidget);
+    expect(find.text('วันละ ฿100'), findsOneWidget);
+
+    // Deposit ฿100 into Jar #2
+    await tester.tap(find.byKey(const Key('money_note_100')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+    expect(find.text('฿100'), findsOneWidget);
+
+    // Tap peeking Jar #1 on the left -> switches Home focus back to Jar #1 (still ฿0!)
+    await tester.tap(find.byKey(const Key('peeking_piggy_jar_1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('฿0'), findsOneWidget);
+    expect(find.byKey(const Key('peeking_piggy_jar_2')), findsOneWidget);
+
+    expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 4));
   });
 }

@@ -17,7 +17,7 @@ class WardrobeSheet extends StatelessWidget {
       listenable: viewModel,
       builder: (BuildContext context, Widget? child) {
         final current = viewModel.customization;
-        final total = viewModel.totalAmount;
+        final total = viewModel.unlockProgressAmount;
 
         return SafeArea(
           top: false,
@@ -103,7 +103,7 @@ class WardrobeSheet extends StatelessWidget {
                   const _SectionTitle(title: 'สีกระปุกหมูพิเศษ'),
                   const SizedBox(height: 10),
                   Row(
-                    children: PigSkin.values
+                    children: PigSkin.specialUnlockSkins
                         .map((PigSkin skin) {
                           final unlocked = viewModel.isSkinUnlocked(skin);
                           final selected = current.skin == skin;

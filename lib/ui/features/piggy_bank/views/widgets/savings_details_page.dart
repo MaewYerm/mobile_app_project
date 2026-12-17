@@ -7,22 +7,32 @@ import '../../../../../domain/models/piggy_bank_jar.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
 import '../../view_models/pocket_pig_view_model.dart';
 import 'floating_money_item.dart';
+import 'jar_editor_dialog.dart';
 
-/// Full-page Savings Details tab ("รายละเอียดการออม") showing an overview of
-/// all piggy banks, a selectable list of the current piggy bank and all
-/// previous archived piggy banks, per-jar breakdown analytics, goal controls,
-/// and per-jar deposit history.
-class SavingsDetailsPage extends StatelessWidget {
+/// Full-page Savings Details tab ("รายละเอียดการออม") showing separated
+/// balance vs unlock progress, all active & archived jars selectable one by
+/// one, custom goals, edit/delete for archived jars, category + target-date
+/// daily savings calculations, and filtered Deposit (+) / Withdrawal (-) history.
+class SavingsDetailsPage extends StatefulWidget {
   const SavingsDetailsPage({
     super.key,
     required this.viewModel,
     required this.bottomClearance,
+    required this.onRequestAddJar,
   });
 
   final PocketPigViewModel viewModel;
   final double bottomClearance;
+  final VoidCallback onRequestAddJar;
 
+  @override
+  State<SavingsDetailsPage> createState() => _SavingsDetailsPageState();
+}
+
+class _SavingsDetailsPageState extends State<SavingsDetailsPage> {
   static const List<int> _goalPresets = <int>[1000, 10000, 50000, 100000];
+
+  HistoryFilter _historyFilter = HistoryFilter.all;
 
   String _formatDateTime(DateTime time) {
     final d = time.day.toString().padLeft(2, '0');
@@ -41,35 +51,112 @@ class SavingsDetailsPage extends StatelessWidget {
     return '$d/$mo $h:$mi';
   }
 
-  Future<void> _showRenameDialog(BuildContext context, PiggyBankJar jar) async {
-    final nextName = await showDialog<String>(
-      context: context,
-      builder: (BuildContext dialogContext) =>
-          _RenameJarDialog(initialName: jar.name),
-    );
+  String _formatThaiDate(DateTime date) {
+    final d = date.day.toString().padLeft(2, '0');
+    final mo = date.month.toString().padLeft(2, '0');
+    final y = date.year + 543;
+    return '$d/$mo/$y';
+  }
 
-    if (nextName != null && nextName.trim().isNotEmpty) {
-      viewModel.renameCurrentJar(nextName);
+  Future<void> _showCustomGoalDialog(BuildContext context, PiggyBankJar jar) async {
+    final nextGoal = await showDialog<int>(
+      context: context,
+      builder: (BuildContext _) => _CustomGoalDialog(initialGoal: jar.goalAmount),
+    );
+    if (nextGoal != null && nextGoal > 0) {
+      widget.viewModel.updateJar(jarId: jar.id, goalAmount: nextGoal);
     }
   }
 
-  Future<void> _showArchiveAndStartNewDialog(BuildContext context) async {
-    final current = viewModel.currentJar;
-    final result = await showDialog<({String name, int goal})>(
-      context: context,
-      builder: (BuildContext dialogContext) => _ArchiveJarDialog(
-        currentJar: current,
-        defaultNextName: viewModel.defaultNextJarName,
-        initialGoal: viewModel.goalAmount,
-        goalPresets: _goalPresets,
-      ),
+  Future<void> _showEditJarDialog(BuildContext context, PiggyBankJar jar) async {
+    final result = await JarEditorDialog.show(
+      context,
+      title: jar.isActive ? 'แก้ไขกระปุกปัจจุบัน' : 'แก้ไขกระปุกที่จัดเก็บแล้ว',
+      submitLabel: 'บันทึก',
+      initialName: jar.name,
+      initialGoal: jar.goalAmount,
+      initialCategory: jar.category,
+      initialTargetDate: jar.targetDate,
+      initialSkin: jar.skin,
+      currentBalanceForPreview: jar.totalAmount,
+      showSkinPicker: true,
     );
+    if (result != null) {
+      widget.viewModel.updateJar(
+        jarId: jar.id,
+        name: result.name,
+        goalAmount: result.goalAmount,
+        category: result.category,
+        targetDate: result.targetDate,
+        clearTargetDate: result.clearTargetDate,
+        skin: result.skin,
+      );
+    }
+  }
 
+  Future<void> _confirmDeleteJar(BuildContext context, PiggyBankJar jar) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: Text(
+            'ลบ "${jar.name}" ไหม?',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          content: Text(
+            jar.isActive
+                ? 'กระปุกนี้และประวัติภายในจะถูกลบออก แต่ยอดปลดล็อกของตกแต่งจะยังคงอยู่ครบ'
+                : 'กระปุกที่จัดเก็บไปแล้วนี้ (${formatBaht(jar.totalAmount)}) จะถูกลบออกจากประวัติ แต่ยอดปลดล็อกของตกแต่งจะยังคงอยู่ครบ',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('ยกเลิก'),
+            ),
+            FilledButton(
+              key: const Key('confirm_delete_jar_button'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFE0484D),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('ลบกระปุก'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed == true) {
+      HapticFeedback.mediumImpact();
+      widget.viewModel.deleteJar(jar.id);
+    }
+  }
+
+  Future<void> _showArchiveAndStartNewDialog(
+    BuildContext context,
+    PiggyBankJar jar,
+  ) async {
+    // Focus this jar if archiving from Savings Details
+    if (jar.isActive && jar.id != widget.viewModel.currentJar.id) {
+      widget.viewModel.setActiveJarById(jar.id);
+    }
+    final result = await JarEditorDialog.show(
+      context,
+      title: 'เก็บกระปุกนี้ & เริ่มใบใหม่',
+      submitLabel: 'เก็บและเริ่มใบใหม่',
+      initialName: widget.viewModel.defaultNextJarName,
+      initialGoal: jar.goalAmount,
+      initialCategory: 'ออมทั่วไป',
+      showSkinPicker: false,
+      bannerText:
+          '${jar.name} (${formatBaht(jar.totalAmount)}) จะถูกบันทึกไว้ใน "กระปุกก่อนหน้า" เพื่อให้ย้อนดู แก้ไข หรือลบได้ภายหลัง และของตกแต่งที่ปลดล็อกแล้วจะยังอยู่ครบ ✨',
+    );
     if (result != null) {
       HapticFeedback.mediumImpact();
-      viewModel.archiveCurrentAndStartNew(
+      widget.viewModel.archiveCurrentAndStartNew(
         nextName: result.name,
-        nextGoal: result.goal,
+        nextGoal: result.goalAmount,
+        nextCategory: result.category,
+        nextTargetDate: result.targetDate,
       );
     }
   }
@@ -101,44 +188,59 @@ class SavingsDetailsPage extends StatelessWidget {
     );
 
     if (confirmed == true) {
-      viewModel.resetPiggyBank();
+      widget.viewModel.resetPiggyBank();
     }
+  }
+
+  List<DepositRecord> _applyHistoryFilter(List<DepositRecord> records) {
+    return switch (_historyFilter) {
+      HistoryFilter.all => records,
+      HistoryFilter.depositsOnly =>
+        records.where((DepositRecord r) => r.isDeposit).toList(growable: false),
+      HistoryFilter.withdrawalsOnly => records
+          .where((DepositRecord r) => r.isWithdrawal)
+          .toList(growable: false),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
+    final vm = widget.viewModel;
     return ListenableBuilder(
-      listenable: viewModel,
+      listenable: vm,
       builder: (BuildContext context, Widget? child) {
-        final currentJar = viewModel.currentJar;
-        final previousJars = viewModel.previousJars;
-        final allJars = viewModel.allJars;
-        final selectedJar = viewModel.selectedJar;
-        final completedGoalsCount =
-            allJars.where((PiggyBankJar j) => j.isGoalReached).length;
+        final activeJars = vm.activeJars;
+        final previousJars = vm.previousJars;
+        final allJars = vm.allJars;
+        final selectedJar = vm.selectedJar;
+        final filteredRecords = _applyHistoryFilter(selectedJar.records);
+        final canDeleteSelected =
+            !selectedJar.isActive || activeJars.length > 1;
 
         return SingleChildScrollView(
           key: const Key('savings_details_scroll'),
           physics: const BouncingScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(0, 8, 0, bottomClearance),
+          padding: EdgeInsets.fromLTRB(0, 8, 0, widget.bottomClearance),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              // 1. Page heading + lifetime totals summary card
+              // 1. Overview card separating Remaining Balance vs Wardrobe Unlock Progress
               _LifetimeOverviewCard(
-                lifetimeTotal: viewModel.lifetimeTotalAmount,
-                totalJarsCount: allJars.length,
+                lifetimeBalance: vm.lifetimeTotalAmount,
+                unlockProgressTotal: vm.unlockProgressAmount,
+                activeJarsCount: activeJars.length,
                 previousJarsCount: previousJars.length,
-                completedGoalsCount: completedGoalsCount,
               ),
               const SizedBox(height: 16),
 
-              // 2. Selectable Piggy Bank Shelf (Current + Previous Jars)
+              // 2. Selectable Piggy Bank Shelf (All Active Jars + All Previous Jars)
               Row(
                 children: <Widget>[
                   const Expanded(
                     child: Text(
                       'เลือกดูกระปุก (ปัจจุบัน & ก่อนหน้า)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w800,
@@ -146,36 +248,53 @@ class SavingsDetailsPage extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Text(
-                    '${allJars.length} ใบ',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: PocketPigColors.textSecondary,
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    key: const Key('savings_add_jar_button'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: PocketPigColors.pinkDeep,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: widget.onRequestAddJar,
+                    icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
+                    label: const Text(
+                      'เพิ่มกระปุก',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
               SizedBox(
-                height: 124,
+                height: 132,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
                   children: <Widget>[
-                    // Active Current Jar card
-                    _JarSelectorCard(
-                      key: Key('jar_selector_${currentJar.id}'),
-                      jar: currentJar,
-                      isSelected: selectedJar.id == currentJar.id,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        viewModel.selectJar(currentJar.id);
-                      },
-                    ),
-                    const SizedBox(width: 10),
+                    // All simultaneous Active Jars
+                    for (final active in activeJars) ...<Widget>[
+                      _JarSelectorCard(
+                        key: Key('jar_selector_${active.id}'),
+                        jar: active,
+                        isSelected: selectedJar.id == active.id,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          vm.selectJar(active.id);
+                          vm.setActiveJarById(active.id);
+                        },
+                      ),
+                      const SizedBox(width: 10),
+                    ],
 
-                    // Archived Previous Jar cards (selectable individually)
+                    // All Archived Previous Jars (individually selectable, editable, deletable)
                     for (final prev in previousJars) ...<Widget>[
                       _JarSelectorCard(
                         key: Key('jar_selector_${prev.id}'),
@@ -183,18 +302,21 @@ class SavingsDetailsPage extends StatelessWidget {
                         isSelected: selectedJar.id == prev.id,
                         onTap: () {
                           HapticFeedback.selectionClick();
-                          viewModel.selectJar(prev.id);
+                          vm.selectJar(prev.id);
                         },
                       ),
                       const SizedBox(width: 10),
                     ],
 
-                    // Helpful empty-previous-jar card when no jars archived yet
                     if (previousJars.isEmpty)
                       _EmptyPreviousJarHintCard(
-                        canArchiveNow: currentJar.records.isNotEmpty,
-                        onArchiveTap: currentJar.records.isNotEmpty
-                            ? () => _showArchiveAndStartNewDialog(context)
+                        canArchiveNow: vm.currentJar.records.isNotEmpty,
+                        onArchiveTap: vm.currentJar.records.isNotEmpty
+                            ? () =>
+                                  _showArchiveAndStartNewDialog(
+                                    context,
+                                    vm.currentJar,
+                                  )
                             : null,
                       ),
                   ],
@@ -202,7 +324,7 @@ class SavingsDetailsPage extends StatelessWidget {
               ),
               const SizedBox(height: 16),
 
-              // 3. Detailed Card for the Currently Selected Jar
+              // 3. Detailed Card for the Currently Selected Jar (with Category, Deadline, Edit & Delete!)
               _SelectedJarHeroCard(
                 key: Key('selected_jar_detail_${selectedJar.id}'),
                 jar: selectedJar,
@@ -210,43 +332,53 @@ class SavingsDetailsPage extends StatelessWidget {
                 completedDateLabel: selectedJar.completedAt != null
                     ? _formatShortDate(selectedJar.completedAt!)
                     : null,
-                onRename: selectedJar.isActive
-                    ? () => _showRenameDialog(context, selectedJar)
+                targetDateLabel: selectedJar.targetDate != null
+                    ? _formatThaiDate(selectedJar.targetDate!)
+                    : null,
+                onEdit: () => _showEditJarDialog(context, selectedJar),
+                onDelete: canDeleteSelected
+                    ? () => _confirmDeleteJar(context, selectedJar)
                     : null,
               ),
               const SizedBox(height: 12),
 
-              // 4. Breakdown by Money Kind (Coins / Banknotes / Cash Checks)
+              // 4. Breakdown by Money Kind + Withdrawals Summary
               _MoneyKindBreakdownCard(jar: selectedJar),
               const SizedBox(height: 12),
 
-              // 5. Active Jar Controls (Goal presets, Archive & Start New, Undo, Reset)
+              // 5. Active Jar Controls (Preset + Custom Goal, Archive, Undo, Reset)
               if (selectedJar.isActive) ...<Widget>[
                 _ActiveJarControlsCard(
                   jar: selectedJar,
                   goalPresets: _goalPresets,
-                  onSelectGoal: viewModel.setGoal,
+                  onSelectGoal: (int preset) =>
+                      vm.updateJar(jarId: selectedJar.id, goalAmount: preset),
+                  onCustomGoal: () =>
+                      _showCustomGoalDialog(context, selectedJar),
                   onArchiveAndStartNew: selectedJar.records.isNotEmpty
-                      ? () => _showArchiveAndStartNewDialog(context)
+                      ? () =>
+                            _showArchiveAndStartNewDialog(context, selectedJar)
                       : null,
                   onUndoLast: selectedJar.records.isNotEmpty
-                      ? viewModel.undoLastDeposit
+                      ? () {
+                          vm.setActiveJarById(selectedJar.id);
+                          vm.undoLastDeposit();
+                        }
                       : null,
                   onResetAll:
-                      (selectedJar.records.isNotEmpty ||
-                              previousJars.isNotEmpty)
+                      (allJars.length > 1 || selectedJar.records.isNotEmpty)
                           ? () => _confirmResetAll(context)
                           : null,
                 ),
                 const SizedBox(height: 14),
               ],
 
-              // 6. Per-Jar Deposit History List
+              // 6. Per-Jar Deposit (+) / Withdrawal (-) Filtered History
               Row(
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      'ประวัติการหยอด • ${selectedJar.name}',
+                      'ประวัติรายการ • ${selectedJar.name}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -267,7 +399,7 @@ class SavingsDetailsPage extends StatelessWidget {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      '${selectedJar.depositCount} รายการ',
+                      '${filteredRecords.length} รายการ',
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -277,12 +409,48 @@ class SavingsDetailsPage extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+
+              // Filter chips: ทั้งหมด / เฉพาะฝาก / เฉพาะถอน
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: <Widget>[
+                  _FilterPill(
+                    chipKey: const Key('history_filter_all'),
+                    label: 'ทั้งหมด (${selectedJar.records.length})',
+                    selected: _historyFilter == HistoryFilter.all,
+                    activeColor: PocketPigColors.pinkPrimary,
+                    onTap: () =>
+                        setState(() => _historyFilter = HistoryFilter.all),
+                  ),
+                  _FilterPill(
+                    chipKey: const Key('history_filter_deposits'),
+                    label: 'เฉพาะฝาก (+${selectedJar.depositCount})',
+                    selected: _historyFilter == HistoryFilter.depositsOnly,
+                    activeColor: PocketPigColors.moneyGreen,
+                    onTap: () => setState(
+                      () => _historyFilter = HistoryFilter.depositsOnly,
+                    ),
+                  ),
+                  _FilterPill(
+                    chipKey: const Key('history_filter_withdrawals'),
+                    label: 'เฉพาะถอน (-${selectedJar.withdrawalCount})',
+                    selected: _historyFilter == HistoryFilter.withdrawalsOnly,
+                    activeColor: const Color(0xFFE0484D),
+                    onTap: () => setState(
+                      () => _historyFilter = HistoryFilter.withdrawalsOnly,
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
-              if (selectedJar.records.isEmpty)
+
+              if (filteredRecords.isEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 18,
-                    vertical: 28,
+                    vertical: 26,
                   ),
                   decoration: BoxDecoration(
                     color: PocketPigColors.surfaceGlass,
@@ -292,30 +460,31 @@ class SavingsDetailsPage extends StatelessWidget {
                       width: 1.3,
                     ),
                   ),
-                  child: const Column(
+                  child: Column(
                     children: <Widget>[
                       Icon(
-                        Icons.savings_outlined,
-                        size: 36,
-                        color: PocketPigColors.pinkPrimary,
+                        _historyFilter == HistoryFilter.withdrawalsOnly
+                            ? Icons.check_circle_outline_rounded
+                            : Icons.savings_outlined,
+                        size: 34,
+                        color: _historyFilter == HistoryFilter.withdrawalsOnly
+                            ? PocketPigColors.moneyGreen
+                            : PocketPigColors.pinkPrimary,
                       ),
-                      SizedBox(height: 8),
+                      const SizedBox(height: 8),
                       Text(
-                        'กระปุกนี้ยังไม่มีรายการหยอดเงิน',
-                        style: TextStyle(
-                          fontSize: 14,
+                        switch (_historyFilter) {
+                          HistoryFilter.all => 'กระปุกนี้ยังไม่มีรายการออมเงิน',
+                          HistoryFilter.depositsOnly =>
+                            'ยังไม่มีรายการฝากในกระปุกนี้',
+                          HistoryFilter.withdrawalsOnly =>
+                            'เยี่ยมมาก! ยังไม่เคยแคะกระปุกนี้เลย 🎉',
+                        },
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w800,
                           color: PocketPigColors.textPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'กลับไปที่หน้าหลักเพื่อกดหยอดเหรียญ แบงค์ หรือเช็คเงินสดดูนะ 🐷',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: PocketPigColors.textSecondary,
                         ),
                       ),
                     ],
@@ -325,12 +494,12 @@ class SavingsDetailsPage extends StatelessWidget {
                 ListView.separated(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  itemCount: selectedJar.records.length,
+                  itemCount: filteredRecords.length,
                   separatorBuilder: (BuildContext _, int _) =>
                       const SizedBox(height: 8),
                   itemBuilder: (BuildContext context, int index) {
-                    final record = selectedJar.records[index];
-                    return _DepositHistoryTile(
+                    final record = filteredRecords[index];
+                    return TransactionHistoryTile(
                       record: record,
                       timestampLabel: _formatDateTime(record.timestamp),
                     );
@@ -344,18 +513,182 @@ class SavingsDetailsPage extends StatelessWidget {
   }
 }
 
-class _LifetimeOverviewCard extends StatelessWidget {
-  const _LifetimeOverviewCard({
-    required this.lifetimeTotal,
-    required this.totalJarsCount,
-    required this.previousJarsCount,
-    required this.completedGoalsCount,
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.chipKey,
+    required this.label,
+    required this.selected,
+    required this.activeColor,
+    required this.onTap,
   });
 
-  final int lifetimeTotal;
-  final int totalJarsCount;
+  final Key chipKey;
+  final String label;
+  final bool selected;
+  final Color activeColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      key: chipKey,
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      selectedColor: activeColor,
+      backgroundColor: PocketPigColors.surfaceGlass,
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: selected ? Colors.white : PocketPigColors.textPrimary,
+      ),
+      side: BorderSide(
+        color: selected ? activeColor : PocketPigColors.borderSoftPink,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+    );
+  }
+}
+
+/// Shared transaction tile used in both [SavingsDetailsPage] and [HistorySheet],
+/// rendering deposits in green/gold (`+฿XX`) and withdrawals in red/orange
+/// (`-฿500`) along with the recorded reason tag and short note.
+class TransactionHistoryTile extends StatelessWidget {
+  const TransactionHistoryTile({
+    super.key,
+    required this.record,
+    required this.timestampLabel,
+  });
+
+  final DepositRecord record;
+  final String timestampLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = record.item;
+    final isWithdrawal = record.isWithdrawal;
+
+    final title = isWithdrawal
+        ? 'แคะกระปุก ${record.reasonTag ?? 'อื่นๆ'}'
+        : switch (item.kind) {
+            MoneyKind.coin => 'หยอดเหรียญ ${item.label}',
+            MoneyKind.banknote => 'หยอดแบงค์ ${item.label}',
+            MoneyKind.cashCheck => 'หยอดเช็คเงินสด ${item.label}',
+          };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: isWithdrawal
+            ? const Color(0xFFFFF5F3)
+            : PocketPigColors.surfaceGlass,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isWithdrawal
+              ? const Color(0xFFFFC4B8)
+              : PocketPigColors.borderSoftPink.withValues(alpha: 0.78),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: 58,
+            height: 36,
+            child: Center(
+              child: isWithdrawal
+                  ? Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFE2DC),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.outbox_rounded,
+                        size: 20,
+                        color: Color(0xFFD94A3D),
+                      ),
+                    )
+                  : MoneyVisual(
+                      item: item,
+                      width: item.isCoin ? 34 : 56,
+                      height: item.isCoin ? 34 : 32,
+                    ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: isWithdrawal
+                        ? const Color(0xFF9C2720)
+                        : PocketPigColors.textPrimary,
+                  ),
+                ),
+                if (isWithdrawal &&
+                    record.note != null &&
+                    record.note!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      'โน้ต: ${record.note}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFB5543E),
+                      ),
+                    ),
+                  ),
+                Text(
+                  timestampLabel,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: PocketPigColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            isWithdrawal
+                ? '-${formatBaht(record.amount)}'
+                : '+${formatBaht(record.amount)}',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+              color: isWithdrawal
+                  ? const Color(0xFFE0484D)
+                  : (item.isCoin
+                        ? PocketPigColors.coinInk
+                        : PocketPigColors.moneyGreen),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LifetimeOverviewCard extends StatelessWidget {
+  const _LifetimeOverviewCard({
+    required this.lifetimeBalance,
+    required this.unlockProgressTotal,
+    required this.activeJarsCount,
+    required this.previousJarsCount,
+  });
+
+  final int lifetimeBalance;
+  final int unlockProgressTotal;
+  final int activeJarsCount;
   final int previousJarsCount;
-  final int completedGoalsCount;
 
   @override
   Widget build(BuildContext context) {
@@ -403,7 +736,7 @@ class _LifetimeOverviewCard extends StatelessWidget {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'ภาพรวมกระปุกปัจจุบันและกระปุกก่อนหน้าทั้งหมด',
+                      'แยกยอดคงเหลือกับยอดปลดล็อกของตกแต่งชัดเจน',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -426,7 +759,7 @@ class _LifetimeOverviewCard extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  'สะสมรวม ${formatBaht(lifetimeTotal)}',
+                  'สะสมรวม ${formatBaht(lifetimeBalance)}',
                   key: const Key('lifetime_savings_text'),
                   style: const TextStyle(
                     fontSize: 12,
@@ -442,25 +775,26 @@ class _LifetimeOverviewCard extends StatelessWidget {
             children: <Widget>[
               Expanded(
                 child: _MiniOverviewPill(
-                  label: 'กระปุกทั้งหมด',
-                  value: '$totalJarsCount ใบ',
-                  color: PocketPigColors.pinkPrimary,
+                  pillKey: const Key('overview_unlock_progress_text'),
+                  label: 'ยอดปลดล็อกของแต่ง',
+                  value: formatBaht(unlockProgressTotal),
+                  color: PocketPigColors.pinkDeep,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: _MiniOverviewPill(
-                  label: 'กระปุกก่อนหน้า',
+                  label: 'กำลังออม',
+                  value: '$activeJarsCount ใบ',
+                  color: PocketPigColors.moneyGreenDark,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _MiniOverviewPill(
+                  label: 'ก่อนหน้า',
                   value: '$previousJarsCount ใบ',
                   color: PocketPigColors.textSecondary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _MiniOverviewPill(
-                  label: 'ถึงเป้าหมาย',
-                  value: '$completedGoalsCount ใบ',
-                  color: PocketPigColors.moneyGreenDark,
                 ),
               ),
             ],
@@ -473,11 +807,13 @@ class _LifetimeOverviewCard extends StatelessWidget {
 
 class _MiniOverviewPill extends StatelessWidget {
   const _MiniOverviewPill({
+    this.pillKey,
     required this.label,
     required this.value,
     required this.color,
   });
 
+  final Key? pillKey;
   final String label;
   final String value;
   final Color color;
@@ -509,6 +845,7 @@ class _MiniOverviewPill extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             value,
+            key: pillKey,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -539,13 +876,13 @@ class _JarSelectorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final badgeBg = jar.isActive
         ? PocketPigColors.moneyGreenSoft
-        : PocketPigColors.surfaceTint;
+        : PocketPigColors.coinYellowSoft;
     final badgeFg = jar.isActive
         ? PocketPigColors.moneyGreenDark
-        : PocketPigColors.textSecondary;
+        : PocketPigColors.coinInk;
 
     return SizedBox(
-      width: 176,
+      width: 184,
       child: Material(
         color: isSelected
             ? Colors.white
@@ -595,7 +932,7 @@ class _JarSelectorCard extends StatelessWidget {
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            jar.isActive ? 'ปัจจุบัน' : 'ก่อนหน้า',
+                            jar.isActive ? 'กำลังออม' : 'ก่อนหน้า',
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w800,
@@ -607,15 +944,25 @@ class _JarSelectorCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
-                  jar.name,
+                  '${jar.categoryEmoji} ${jar.name}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w800,
                     color: PocketPigColors.textPrimary,
+                  ),
+                ),
+                Text(
+                  jar.category,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: PocketPigColors.textMuted,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -624,7 +971,7 @@ class _JarSelectorCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w900,
                     color: jar.isGoalReached
                         ? PocketPigColors.moneyGreenDark
@@ -755,16 +1102,23 @@ class _SelectedJarHeroCard extends StatelessWidget {
     required this.jar,
     required this.startDateLabel,
     required this.completedDateLabel,
-    required this.onRename,
+    required this.targetDateLabel,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final PiggyBankJar jar;
   final String startDateLabel;
   final String? completedDateLabel;
-  final VoidCallback? onRename;
+  final String? targetDateLabel;
+  final VoidCallback onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final daysLeft = jar.daysRemaining();
+    final perDay = jar.requiredSavingsPerDay();
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -787,86 +1141,114 @@ class _SelectedJarHeroCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              _PigSkinDot(skin: jar.skin, size: 34),
+              _PigSkinDot(skin: jar.skin, size: 36),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            jar.name,
-                            key: const Key('selected_jar_name_text'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w900,
-                              color: PocketPigColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        if (onRename != null) ...<Widget>[
-                          const SizedBox(width: 4),
-                          InkWell(
-                            key: const Key('rename_jar_button'),
-                            borderRadius: BorderRadius.circular(999),
-                            onTap: onRename,
-                            child: const Padding(
-                              padding: EdgeInsets.all(4),
-                              child: Icon(
-                                Icons.edit_rounded,
-                                size: 16,
-                                color: PocketPigColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
+                    Text(
+                      jar.name,
+                      key: const Key('selected_jar_name_text'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: PocketPigColors.textPrimary,
+                      ),
                     ),
                     Text(
-                      completedDateLabel != null
-                          ? 'เริ่ม $startDateLabel • เก็บเข้าคลัง $completedDateLabel'
-                          : 'เริ่มออมเมื่อ $startDateLabel',
+                      '${jar.categoryEmoji} ${jar.category} • ${completedDateLabel != null ? 'เก็บ $completedDateLabel' : 'เริ่ม $startDateLabel'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
-                        color: PocketPigColors.textMuted,
+                        color: PocketPigColors.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: jar.isActive
-                      ? PocketPigColors.moneyGreenSoft
-                      : PocketPigColors.coinYellowSoft,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  jar.isActive ? 'กระปุกปัจจุบัน' : 'กระปุกก่อนหน้า',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: jar.isActive
-                        ? PocketPigColors.moneyGreenDark
-                        : PocketPigColors.coinInk,
-                  ),
+              const SizedBox(width: 4),
+              // Edit jar button (works for BOTH active and archived jars!)
+              IconButton(
+                key: const Key('edit_jar_button'),
+                tooltip: 'แก้ไขกระปุกนี้',
+                visualDensity: VisualDensity.compact,
+                onPressed: onEdit,
+                icon: const Icon(
+                  Icons.edit_rounded,
+                  size: 19,
+                  color: PocketPigColors.pinkDeep,
                 ),
               ),
+              // Delete jar button (always available for archived jars & extra active jars)
+              if (onDelete != null)
+                IconButton(
+                  key: const Key('delete_jar_button'),
+                  tooltip: 'ลบกระปุกนี้',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onDelete,
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 20,
+                    color: Color(0xFFD94A3D),
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+
+          // Target date & required daily savings pill
+          if (targetDateLabel != null &&
+              daysLeft != null &&
+              perDay != null) ...<Widget>[
+            Container(
+              key: const Key('selected_jar_deadline_banner'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: jar.isGoalReached
+                    ? PocketPigColors.moneyGreenSoft
+                    : PocketPigColors.surfaceTint,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: jar.isGoalReached
+                      ? PocketPigColors.moneyGreen.withValues(alpha: 0.35)
+                      : PocketPigColors.borderSoftPink,
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Icon(
+                    Icons.event_available_rounded,
+                    size: 16,
+                    color: jar.isGoalReached
+                        ? PocketPigColors.moneyGreenDark
+                        : PocketPigColors.pinkDeep,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      jar.isGoalReached
+                          ? 'ครบเป้าหมายแล้วก่อนเส้นตาย $targetDateLabel 🎉'
+                          : 'เส้นตาย $targetDateLabel (เหลือ $daysLeft วัน) • ต้องออมวันละ ${formatBaht(perDay)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: jar.isGoalReached
+                            ? PocketPigColors.moneyGreenDark
+                            : PocketPigColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -915,6 +1297,17 @@ class _SelectedJarHeroCard extends StatelessWidget {
               ),
             ],
           ),
+          if (jar.totalWithdrawals > 0) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              'ฝากสะสม +${formatBaht(jar.totalDeposits)} • แคะออก -${formatBaht(jar.totalWithdrawals)}',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: PocketPigColors.textSecondary,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
@@ -962,10 +1355,10 @@ class _MoneyKindBreakdownCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final total = jar.totalAmount;
-    final coinRatio = total > 0 ? jar.coinTotal / total : 0.0;
-    final noteRatio = total > 0 ? jar.banknoteTotal / total : 0.0;
-    final checkRatio = total > 0 ? jar.cashCheckTotal / total : 0.0;
+    final totalDep = jar.totalDeposits;
+    final coinRatio = totalDep > 0 ? jar.coinTotal / totalDep : 0.0;
+    final noteRatio = totalDep > 0 ? jar.banknoteTotal / totalDep : 0.0;
+    final checkRatio = totalDep > 0 ? jar.cashCheckTotal / totalDep : 0.0;
 
     return Container(
       padding: const EdgeInsets.all(15),
@@ -984,7 +1377,7 @@ class _MoneyKindBreakdownCard extends StatelessWidget {
             children: <Widget>[
               const Expanded(
                 child: Text(
-                  'สัดส่วนการออมในกระปุกนี้',
+                  'สัดส่วนการฝากในกระปุกนี้',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -1012,7 +1405,7 @@ class _MoneyKindBreakdownCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
             child: SizedBox(
               height: 8,
-              child: total <= 0
+              child: totalDep <= 0
                   ? const ColoredBox(color: Color(0xFFFCE2ED))
                   : Row(
                       children: <Widget>[
@@ -1157,6 +1550,7 @@ class _ActiveJarControlsCard extends StatelessWidget {
     required this.jar,
     required this.goalPresets,
     required this.onSelectGoal,
+    required this.onCustomGoal,
     required this.onArchiveAndStartNew,
     required this.onUndoLast,
     required this.onResetAll,
@@ -1165,12 +1559,15 @@ class _ActiveJarControlsCard extends StatelessWidget {
   final PiggyBankJar jar;
   final List<int> goalPresets;
   final ValueChanged<int> onSelectGoal;
+  final VoidCallback onCustomGoal;
   final VoidCallback? onArchiveAndStartNew;
   final VoidCallback? onUndoLast;
   final VoidCallback? onResetAll;
 
   @override
   Widget build(BuildContext context) {
+    final isCustomGoal = !goalPresets.contains(jar.goalAmount);
+
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
@@ -1196,32 +1593,56 @@ class _ActiveJarControlsCard extends StatelessWidget {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: goalPresets
-                .map((int preset) {
-                  final selected = jar.goalAmount == preset;
-                  return ChoiceChip(
-                    label: Text(formatBaht(preset)),
-                    selected: selected,
-                    onSelected: (_) => onSelectGoal(preset),
-                    selectedColor: PocketPigColors.pinkPrimary,
-                    backgroundColor: PocketPigColors.surfaceTint,
-                    labelStyle: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: selected
-                          ? Colors.white
-                          : PocketPigColors.textPrimary,
-                    ),
-                    side: BorderSide(
-                      color: selected
-                          ? PocketPigColors.pinkPrimary
-                          : PocketPigColors.borderSoftPink,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  );
-                })
-                .toList(growable: false),
+            children: <Widget>[
+              for (final preset in goalPresets)
+                ChoiceChip(
+                  label: Text(formatBaht(preset)),
+                  selected: jar.goalAmount == preset,
+                  onSelected: (_) => onSelectGoal(preset),
+                  selectedColor: PocketPigColors.pinkPrimary,
+                  backgroundColor: PocketPigColors.surfaceTint,
+                  labelStyle: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: jar.goalAmount == preset
+                        ? Colors.white
+                        : PocketPigColors.textPrimary,
+                  ),
+                  side: BorderSide(
+                    color: jar.goalAmount == preset
+                        ? PocketPigColors.pinkPrimary
+                        : PocketPigColors.borderSoftPink,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ChoiceChip(
+                key: const Key('custom_goal_button'),
+                label: Text(
+                  isCustomGoal
+                      ? 'กำหนดเอง (${formatBaht(jar.goalAmount)})'
+                      : '✏️ กำหนดเอง',
+                ),
+                selected: isCustomGoal,
+                onSelected: (_) => onCustomGoal(),
+                selectedColor: PocketPigColors.moneyGreen,
+                backgroundColor: PocketPigColors.surfaceTint,
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: isCustomGoal
+                      ? Colors.white
+                      : PocketPigColors.pinkDeep,
+                ),
+                side: BorderSide(
+                  color: isCustomGoal
+                      ? PocketPigColors.moneyGreen
+                      : PocketPigColors.pinkPrimary,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Wrap(
@@ -1281,80 +1702,88 @@ class _ActiveJarControlsCard extends StatelessWidget {
   }
 }
 
-class _DepositHistoryTile extends StatelessWidget {
-  const _DepositHistoryTile({
-    required this.record,
-    required this.timestampLabel,
-  });
+class _CustomGoalDialog extends StatefulWidget {
+  const _CustomGoalDialog({required this.initialGoal});
 
-  final DepositRecord record;
-  final String timestampLabel;
+  final int initialGoal;
+
+  @override
+  State<_CustomGoalDialog> createState() => _CustomGoalDialogState();
+}
+
+class _CustomGoalDialogState extends State<_CustomGoalDialog> {
+  late final TextEditingController _controller;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialGoal.toString());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final cleaned = _controller.text.replaceAll(RegExp(r'[^0-9]'), '');
+    final value = int.tryParse(cleaned) ?? 0;
+    if (value <= 0) {
+      setState(() => _error = 'กรุณาใส่เป้าหมายมากกว่า ฿0');
+      return;
+    }
+    Navigator.of(context).pop(value);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final item = record.item;
-    final title = switch (item.kind) {
-      MoneyKind.coin => 'หยอดเหรียญ ${item.label}',
-      MoneyKind.banknote => 'หยอดแบงค์ ${item.label}',
-      MoneyKind.cashCheck => 'หยอดเช็คเงินสด ${item.label}',
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: PocketPigColors.surfaceGlass,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: PocketPigColors.borderSoftPink.withValues(alpha: 0.78),
+    return AlertDialog(
+      title: const Text(
+        'ตั้งเป้าหมายการออมแบบกำหนดเอง',
+        style: TextStyle(fontWeight: FontWeight.w800),
+      ),
+      content: TextField(
+        key: const Key('custom_goal_input'),
+        controller: _controller,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: <TextInputFormatter>[
+          FilteringTextInputFormatter.digitsOnly,
+        ],
+        onChanged: (_) => setState(() => _error = null),
+        onSubmitted: (_) => _submit(),
+        decoration: InputDecoration(
+          prefixText: '฿ ',
+          prefixStyle: const TextStyle(
+            fontWeight: FontWeight.w900,
+            color: PocketPigColors.moneyGreenDark,
+          ),
+          hintText: 'เช่น 3500',
+          errorText: _error,
+          filled: true,
+          fillColor: PocketPigColors.surfaceTint,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: PocketPigColors.borderSoftPink),
+          ),
         ),
       ),
-      child: Row(
-        children: <Widget>[
-          SizedBox(
-            width: 58,
-            height: 36,
-            child: Center(
-              child: MoneyVisual(
-                item: item,
-                width: item.isCoin ? 34 : 56,
-                height: item.isCoin ? 34 : 32,
-              ),
-            ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('ยกเลิก'),
+        ),
+        FilledButton(
+          key: const Key('custom_goal_save_button'),
+          style: FilledButton.styleFrom(
+            backgroundColor: PocketPigColors.pinkPrimary,
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: PocketPigColors.textPrimary,
-                  ),
-                ),
-                Text(
-                  timestampLabel,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: PocketPigColors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            '+${formatBaht(item.value)}',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              color: item.isCoin
-                  ? PocketPigColors.coinInk
-                  : PocketPigColors.moneyGreen,
-            ),
-          ),
-        ],
-      ),
+          onPressed: _submit,
+          child: const Text('ตั้งเป้าหมาย'),
+        ),
+      ],
     );
   }
 }
@@ -1389,217 +1818,6 @@ class _PigSkinDot extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _RenameJarDialog extends StatefulWidget {
-  const _RenameJarDialog({required this.initialName});
-
-  final String initialName;
-
-  @override
-  State<_RenameJarDialog> createState() => _RenameJarDialogState();
-}
-
-class _RenameJarDialogState extends State<_RenameJarDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialName);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text(
-        'ตั้งชื่อกระปุกปัจจุบัน',
-        style: TextStyle(fontWeight: FontWeight.w800),
-      ),
-      content: TextField(
-        key: const Key('rename_jar_input'),
-        controller: _controller,
-        autofocus: true,
-        maxLength: 28,
-        decoration: InputDecoration(
-          hintText: 'เช่น ทริปญี่ปุ่น, ซื้อของขวัญ',
-          filled: true,
-          fillColor: PocketPigColors.surfaceTint,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(
-              color: PocketPigColors.borderSoftPink,
-            ),
-          ),
-        ),
-        onSubmitted: (String value) => Navigator.of(context).pop(value),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('ยกเลิก'),
-        ),
-        FilledButton(
-          key: const Key('rename_jar_save_button'),
-          style: FilledButton.styleFrom(
-            backgroundColor: PocketPigColors.pinkPrimary,
-          ),
-          onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: const Text('บันทึก'),
-        ),
-      ],
-    );
-  }
-}
-
-class _ArchiveJarDialog extends StatefulWidget {
-  const _ArchiveJarDialog({
-    required this.currentJar,
-    required this.defaultNextName,
-    required this.initialGoal,
-    required this.goalPresets,
-  });
-
-  final PiggyBankJar currentJar;
-  final String defaultNextName;
-  final int initialGoal;
-  final List<int> goalPresets;
-
-  @override
-  State<_ArchiveJarDialog> createState() => _ArchiveJarDialogState();
-}
-
-class _ArchiveJarDialogState extends State<_ArchiveJarDialog> {
-  late final TextEditingController _nameController;
-  late int _selectedGoal;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController(text: widget.defaultNextName);
-    _selectedGoal = widget.initialGoal;
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text(
-        'เก็บกระปุกนี้ & เริ่มใบใหม่',
-        style: TextStyle(fontWeight: FontWeight.w800),
-      ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: PocketPigColors.moneyGreenSoft,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                '${widget.currentJar.name} (${formatBaht(widget.currentJar.totalAmount)}) จะถูกบันทึกไว้ใน "กระปุกก่อนหน้า" เพื่อให้ย้อนดูรายละเอียดได้ตลอด และของตกแต่งที่ปลดล็อกแล้วจะยังอยู่ครบ ✨',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: PocketPigColors.moneyGreenDark,
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'ชื่อกระปุกใบใหม่',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: PocketPigColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              key: const Key('next_jar_name_input'),
-              controller: _nameController,
-              maxLength: 28,
-              decoration: InputDecoration(
-                hintText: 'เช่น กระปุกใบที่ 2',
-                filled: true,
-                fillColor: PocketPigColors.surfaceTint,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(
-                    color: PocketPigColors.borderSoftPink,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'เป้าหมายกระปุกใหม่',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: PocketPigColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: widget.goalPresets
-                  .map((int preset) {
-                    final isSelected = _selectedGoal == preset;
-                    return ChoiceChip(
-                      label: Text(formatBaht(preset)),
-                      selected: isSelected,
-                      onSelected: (_) =>
-                          setState(() => _selectedGoal = preset),
-                      selectedColor: PocketPigColors.pinkPrimary,
-                      backgroundColor: PocketPigColors.surfaceTint,
-                      labelStyle: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: isSelected
-                            ? Colors.white
-                            : PocketPigColors.textPrimary,
-                      ),
-                    );
-                  })
-                  .toList(growable: false),
-            ),
-          ],
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('ยกเลิก'),
-        ),
-        FilledButton(
-          key: const Key('confirm_archive_jar_button'),
-          style: FilledButton.styleFrom(
-            backgroundColor: PocketPigColors.moneyGreen,
-          ),
-          onPressed: () => Navigator.of(context).pop((
-            name: _nameController.text,
-            goal: _selectedGoal,
-          )),
-          child: const Text('เก็บและเริ่มใบใหม่'),
-        ),
-      ],
     );
   }
 }

@@ -3,8 +3,32 @@ import 'package:material_ui/material_ui.dart';
 /// Distinguishes between floating coins, banknotes, and custom cash checks.
 enum MoneyKind { coin, banknote, cashCheck }
 
+/// Distinguishes between deposits (+) and piggy-bank withdrawals (-).
+enum TransactionType { deposit, withdrawal }
+
+/// Filter modes for transaction history lists.
+enum HistoryFilter { all, depositsOnly, withdrawalsOnly }
+
+/// Quick selectable reason tags when withdrawing ("แคะกระปุก").
+@immutable
+class WithdrawReasonTag {
+  const WithdrawReasonTag({required this.label, required this.emoji});
+
+  final String label;
+  final String emoji;
+
+  static const List<WithdrawReasonTag> presets = <WithdrawReasonTag>[
+    WithdrawReasonTag(label: 'ฉุกเฉิน', emoji: '🚨'),
+    WithdrawReasonTag(label: 'ซื้อของที่อยากได้', emoji: '🛍️'),
+    WithdrawReasonTag(label: 'ค่าอาหาร', emoji: '🍜'),
+    WithdrawReasonTag(label: 'เดินทาง', emoji: '🚌'),
+    WithdrawReasonTag(label: 'บิล / ค่าใช้จ่าย', emoji: '🧾'),
+    WithdrawReasonTag(label: 'อื่นๆ', emoji: '📝'),
+  ];
+}
+
 /// Immutable denomination model for a coin, banknote, or custom cash check
-/// that can be dropped into the 3D piggy bank.
+/// that can be dropped into (or withdrawn from) the 3D piggy bank.
 @immutable
 class MoneyItem {
   const MoneyItem({
@@ -59,6 +83,21 @@ class MoneyItem {
       secondaryColor: const Color(0xFF28A46A),
       accentColor: const Color(0xFFFFD86B),
       phaseOffset: 5.6,
+      restingTilt: 0.0,
+    );
+  }
+
+  /// Creates a visual item representing a withdrawal ("แคะกระปุก") of [amount].
+  factory MoneyItem.withdrawal(int amount) {
+    return MoneyItem(
+      id: 'withdraw_$amount',
+      value: amount,
+      label: _compactBahtLabel(amount),
+      kind: MoneyKind.banknote,
+      primaryColor: const Color(0xFFFF8F7A),
+      secondaryColor: const Color(0xFFE0484D),
+      accentColor: const Color(0xFFFFF0ED),
+      phaseOffset: 0.0,
       restingTilt: 0.0,
     );
   }
@@ -186,16 +225,27 @@ class MoneyItem {
   ];
 }
 
-/// Immutable record of a single coin, banknote, or cash check deposit.
+/// Immutable record of a single deposit (+) or withdrawal (-) transaction.
 @immutable
 class DepositRecord {
   const DepositRecord({
     required this.id,
     required this.item,
     required this.timestamp,
+    this.type = TransactionType.deposit,
+    this.reasonTag,
+    this.note,
   });
 
   final String id;
   final MoneyItem item;
   final DateTime timestamp;
+  final TransactionType type;
+  final String? reasonTag;
+  final String? note;
+
+  bool get isDeposit => type == TransactionType.deposit;
+  bool get isWithdrawal => type == TransactionType.withdrawal;
+  int get amount => item.value;
+  int get signedAmount => isWithdrawal ? -item.value : item.value;
 }

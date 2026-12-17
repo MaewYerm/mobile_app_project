@@ -23,13 +23,15 @@ class PiggyBank3D extends StatefulWidget {
     required this.targetPitch,
     required this.celebrationVersion,
     required this.petVersion,
-    required this.slotAnchorKey,
+    this.slotAnchorKey,
     required this.onTapPig,
     this.onStretchReleased,
     this.customization = const PigCustomization(),
     this.lastDepositedItem,
     this.cheerMessage,
     this.fullnessRatio = 0.0,
+    this.enableDragRotate = true,
+    this.enableStretch = true,
   });
 
   final double size;
@@ -38,13 +40,15 @@ class PiggyBank3D extends StatefulWidget {
   final double targetPitch;
   final int celebrationVersion;
   final int petVersion;
-  final GlobalKey slotAnchorKey;
+  final GlobalKey? slotAnchorKey;
   final VoidCallback onTapPig;
   final ValueChanged<double>? onStretchReleased;
   final PigCustomization customization;
   final MoneyItem? lastDepositedItem;
   final String? cheerMessage;
   final double fullnessRatio;
+  final bool enableDragRotate;
+  final bool enableStretch;
 
   @override
   State<PiggyBank3D> createState() => _PiggyBank3DState();
@@ -90,6 +94,10 @@ class _PiggyBank3DState extends State<PiggyBank3D>
   double _shockPopT = 0.0;
   double _shockClock = 0.0;
 
+  double _sadBlend = 0.0;
+  double _cryingBlend = 0.0;
+  double _cryClock = 0.0;
+
   final List<_CelebrationParticle> _particles = <_CelebrationParticle>[];
   final math.Random _random = math.Random(42);
   int _lastPopAmount = 0;
@@ -124,6 +132,10 @@ class _PiggyBank3DState extends State<PiggyBank3D>
     } else if (widget.mood == PigMood.shockedRich) {
       _shockBlend = 1.0;
       _shockPopT = 0.0;
+    } else if (widget.mood == PigMood.sad) {
+      _sadBlend = 1.0;
+    } else if (widget.mood == PigMood.crying) {
+      _cryingBlend = 1.0;
     }
   }
 
@@ -153,6 +165,10 @@ class _PiggyBank3DState extends State<PiggyBank3D>
             widget.celebrationVersion != oldWidget.celebrationVersion)) {
       _shockPopT = 0.0;
       _shockClock = 0.0;
+    }
+    if ((widget.mood == PigMood.sad && oldWidget.mood != PigMood.sad) ||
+        (widget.mood == PigMood.crying && oldWidget.mood != PigMood.crying)) {
+      _cryClock = 0.0;
     }
   }
 
@@ -298,6 +314,26 @@ class _PiggyBank3DState extends State<PiggyBank3D>
     if (_shockBlend > 0.0) {
       _shockPopT = (_shockPopT + dt * 1.25).clamp(0.0, 1.0);
       _shockClock += dt;
+    }
+
+    // 6. Smooth withdrawal Sad (<= ฿500) & Crying (> ฿500) expression blends & tear clock
+    final isSadMood = widget.mood == PigMood.sad;
+    final sadTarget = isSadMood ? 1.0 : 0.0;
+    _sadBlend += (sadTarget - _sadBlend) *
+        (1.0 - math.exp(-(isSadMood ? 9.5 : 5.5) * dt));
+    if (_sadBlend < 0.005 && !isSadMood) {
+      _sadBlend = 0.0;
+    }
+
+    final isCryingMood = widget.mood == PigMood.crying;
+    final cryingTarget = isCryingMood ? 1.0 : 0.0;
+    _cryingBlend += (cryingTarget - _cryingBlend) *
+        (1.0 - math.exp(-(isCryingMood ? 12.0 : 5.0) * dt));
+    if (_cryingBlend < 0.005 && !isCryingMood) {
+      _cryingBlend = 0.0;
+    }
+    if (_sadBlend > 0.0 || _cryingBlend > 0.0) {
+      _cryClock += dt;
     }
   }
 
@@ -495,6 +531,14 @@ class _PiggyBank3DState extends State<PiggyBank3D>
     final stageSize = widget.size;
     final haloRimColor = switch (widget.customization.skin) {
       PigSkin.pink => PocketPigColors.stageGlowRim,
+      PigSkin.milk => const Color(0xFFE6ECF2),
+      PigSkin.peach => const Color(0xFFFFCFC4),
+      PigSkin.apricot => const Color(0xFFFFDFB5),
+      PigSkin.lemon => const Color(0xFFFDF5B0),
+      PigSkin.mint => const Color(0xFFBFFAE0),
+      PigSkin.aqua => const Color(0xFFB8EAF0),
+      PigSkin.lavender => const Color(0xFFF0C6FC),
+      PigSkin.wisteria => const Color(0xFFD9CBEA),
       PigSkin.silver => const Color(0xFFD5E1F0),
       PigSkin.gold => const Color(0xFFFFE08A),
     };
@@ -551,36 +595,38 @@ class _PiggyBank3DState extends State<PiggyBank3D>
                       };
                     },
                   ),
-                  LongPressGestureRecognizer:
-                      GestureRecognizerFactoryWithHandlers<
-                        LongPressGestureRecognizer
-                      >(
-                    () => LongPressGestureRecognizer(
-                      duration: const Duration(milliseconds: 300),
+                  if (widget.enableStretch)
+                    LongPressGestureRecognizer:
+                        GestureRecognizerFactoryWithHandlers<
+                          LongPressGestureRecognizer
+                        >(
+                      () => LongPressGestureRecognizer(
+                        duration: const Duration(milliseconds: 300),
+                      ),
+                      (LongPressGestureRecognizer instance) {
+                        instance
+                          ..onLongPressStart = _handleStretchStart
+                          ..onLongPressMoveUpdate = _handleStretchUpdate
+                          ..onLongPressEnd = _handleStretchEnd
+                          ..onLongPressCancel = _handleStretchCancel;
+                      },
                     ),
-                    (LongPressGestureRecognizer instance) {
-                      instance
-                        ..onLongPressStart = _handleStretchStart
-                        ..onLongPressMoveUpdate = _handleStretchUpdate
-                        ..onLongPressEnd = _handleStretchEnd
-                        ..onLongPressCancel = _handleStretchCancel;
-                    },
-                  ),
-                  PanGestureRecognizer:
-                      GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
-                    PanGestureRecognizer.new,
-                    (PanGestureRecognizer instance) {
-                      instance.onStart = (_) => setState(() => _isDragging = true);
-                      instance.onUpdate = (DragUpdateDetails details) {
-                        _dragYaw = (_dragYaw + details.delta.dx * 0.0085)
-                            .clamp(-0.55, 0.55);
-                        _dragPitch = (_dragPitch - details.delta.dy * 0.0065)
-                            .clamp(-0.34, 0.34);
-                      };
-                      instance.onEnd = (_) => setState(() => _isDragging = false);
-                      instance.onCancel = () => setState(() => _isDragging = false);
-                    },
-                  ),
+                  if (widget.enableDragRotate)
+                    PanGestureRecognizer:
+                        GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
+                      PanGestureRecognizer.new,
+                      (PanGestureRecognizer instance) {
+                        instance.onStart = (_) => setState(() => _isDragging = true);
+                        instance.onUpdate = (DragUpdateDetails details) {
+                          _dragYaw = (_dragYaw + details.delta.dx * 0.0085)
+                              .clamp(-0.55, 0.55);
+                          _dragPitch = (_dragPitch - details.delta.dy * 0.0065)
+                              .clamp(-0.34, 0.34);
+                        };
+                        instance.onEnd = (_) => setState(() => _isDragging = false);
+                        instance.onCancel = () => setState(() => _isDragging = false);
+                      },
+                    ),
                 },
                 child: AnimatedBuilder(
                   animation: Listenable.merge(<Listenable>[
@@ -619,6 +665,9 @@ class _PiggyBank3DState extends State<PiggyBank3D>
                         shockBlend: _shockBlend,
                         shockPopT: _shockPopT,
                         shockClock: _shockClock,
+                        sadBlend: _sadBlend,
+                        cryingBlend: _cryingBlend,
+                        cryClock: _cryClock,
                         isStretching: _isStretching,
                         stretchOffset: _stretchOffset,
                         grabSquish: _grabSquish,
@@ -632,16 +681,17 @@ class _PiggyBank3DState extends State<PiggyBank3D>
             ),
 
             // Exact invisible target anchor positioned at the top coin slot.
-            Positioned(
-              top: stageSize * 0.24,
-              child: IgnorePointer(
-                child: SizedBox(
-                  key: widget.slotAnchorKey,
-                  width: 8,
-                  height: 8,
+            if (widget.slotAnchorKey != null)
+              Positioned(
+                top: stageSize * 0.24,
+                child: IgnorePointer(
+                  child: SizedBox(
+                    key: widget.slotAnchorKey,
+                    width: 8,
+                    height: 8,
+                  ),
                 ),
               ),
-            ),
 
             // Floating "+฿XX" celebration pop badge rising from the coin slot.
             Positioned(
@@ -869,6 +919,350 @@ class _PigSkinPalette {
         featureInk: Color(0xFF47182E),
         metallicSparkle: null,
       ),
+      PigSkin.milk => const _PigSkinPalette(
+        bodyStops: <Color>[
+          Color(0xFFFFFFFF),
+          Color(0xFFF6F7F9),
+          Color(0xFFE3E7EE),
+          Color(0xFFC2CAD6),
+        ],
+        bounceLight: Color(0xFFFFFFFF),
+        snoutStops: <Color>[
+          Color(0xFFFFE5EE),
+          Color(0xFFFFC1D6),
+          Color(0xFFF096B5),
+          Color(0xFFD67598),
+        ],
+        snoutShadow: Color(0x28A1ACB9),
+        nostrilTop: Color(0xFF563445),
+        nostrilBottom: Color(0xFF8C5A72),
+        nostrilHighlight: Color(0xFFFFE5EF),
+        earOuterStops: <Color>[
+          Color(0xFFFFFFFF),
+          Color(0xFFEDF0F5),
+          Color(0xFFC8D0DC),
+        ],
+        earInnerTop: Color(0xFFED9BB7),
+        earInnerBottom: Color(0xFFFFD3E2),
+        legFrontStops: <Color>[
+          Color(0xFFFAFBFD),
+          Color(0xFFE2E6EE),
+          Color(0xFFC0C8D4),
+        ],
+        legBackStops: <Color>[Color(0xFFD7DCE6), Color(0xFFB3BCC9)],
+        hoofFront: Color(0xFFED9FB9),
+        hoofBack: Color(0xFFD1819D),
+        tailMain: Color(0xFFE8ECF2),
+        tailShadow: Color(0xFFBDC5D1),
+        slotLipTop: Color(0xFFB5BECB),
+        slotLipBottom: Color(0xFFFFFFFF),
+        floorShadowCore: Color(0x308B95A6),
+        floorShadowEdge: Color(0x12A7B2C2),
+        blushColor: Color(0xFFFF8CB5),
+        featureInk: Color(0xFF3E2938),
+        metallicSparkle: null,
+      ),
+      PigSkin.peach => const _PigSkinPalette(
+        bodyStops: <Color>[
+          Color(0xFFFFECE6),
+          Color(0xFFFFC1B3),
+          Color(0xFFF59381),
+          Color(0xFFD66856),
+        ],
+        bounceLight: Color(0xFFFFE4DC),
+        snoutStops: <Color>[
+          Color(0xFFFFDFD6),
+          Color(0xFFFFAA98),
+          Color(0xFFE87B69),
+          Color(0xFFC45746),
+        ],
+        snoutShadow: Color(0x30B84B3B),
+        nostrilTop: Color(0xFF5A211B),
+        nostrilBottom: Color(0xFF8F3C32),
+        nostrilHighlight: Color(0xFFFFCFC4),
+        earOuterStops: <Color>[
+          Color(0xFFFFE5DD),
+          Color(0xFFFFB2A2),
+          Color(0xFFDE715F),
+        ],
+        earInnerTop: Color(0xFFD96553),
+        earInnerBottom: Color(0xFFFFAD9D),
+        legFrontStops: <Color>[
+          Color(0xFFFFC4B6),
+          Color(0xFFF08B7A),
+          Color(0xFFCE6352),
+        ],
+        legBackStops: <Color>[Color(0xFFE68373), Color(0xFFBF5747)],
+        hoofFront: Color(0xFFD96D5B),
+        hoofBack: Color(0xFFB55040),
+        tailMain: Color(0xFFF79D8B),
+        tailShadow: Color(0xFFD26A58),
+        slotLipTop: Color(0xFFCC6150),
+        slotLipBottom: Color(0xFFFFE5DD),
+        floorShadowCore: Color(0x36BA5242),
+        floorShadowEdge: Color(0x14DF7D6C),
+        blushColor: Color(0xFFFF6D78),
+        featureInk: Color(0xFF4D1F1B),
+        metallicSparkle: null,
+      ),
+      PigSkin.apricot => const _PigSkinPalette(
+        bodyStops: <Color>[
+          Color(0xFFFFF3E0),
+          Color(0xFFFFD5A1),
+          Color(0xFFF5B266),
+          Color(0xFFD48436),
+        ],
+        bounceLight: Color(0xFFFFEDD6),
+        snoutStops: <Color>[
+          Color(0xFFFFE9C9),
+          Color(0xFFFFC27E),
+          Color(0xFFE59A4B),
+          Color(0xFFC07326),
+        ],
+        snoutShadow: Color(0x30B36B20),
+        nostrilTop: Color(0xFF59310E),
+        nostrilBottom: Color(0xFF8F5420),
+        nostrilHighlight: Color(0xFFFFDFB5),
+        earOuterStops: <Color>[
+          Color(0xFFFFEED6),
+          Color(0xFFFFC98B),
+          Color(0xFFDB8D3F),
+        ],
+        earInnerTop: Color(0xFFD47E30),
+        earInnerBottom: Color(0xFFFFC07A),
+        legFrontStops: <Color>[
+          Color(0xFFFFD7A6),
+          Color(0xFFF0AA5E),
+          Color(0xFFCC7F32),
+        ],
+        legBackStops: <Color>[Color(0xFFE69F55), Color(0xFFBD7228)],
+        hoofFront: Color(0xFFD6883B),
+        hoofBack: Color(0xFFB36820),
+        tailMain: Color(0xFFF7B970),
+        tailShadow: Color(0xFFD08336),
+        slotLipTop: Color(0xFFC97B2F),
+        slotLipBottom: Color(0xFFFFEED6),
+        floorShadowCore: Color(0x36B56D24),
+        floorShadowEdge: Color(0x14DE9A52),
+        blushColor: Color(0xFFFF8282),
+        featureInk: Color(0xFF4C2B10),
+        metallicSparkle: null,
+      ),
+      PigSkin.lemon => const _PigSkinPalette(
+        bodyStops: <Color>[
+          Color(0xFFFFFFE8),
+          Color(0xFFFAF6B4),
+          Color(0xFFECE67D),
+          Color(0xFFC2BA46),
+        ],
+        bounceLight: Color(0xFFFFFFDE),
+        snoutStops: <Color>[
+          Color(0xFFFFFDD4),
+          Color(0xFFF5EF96),
+          Color(0xFFDBD462),
+          Color(0xFFB3AC3B),
+        ],
+        snoutShadow: Color(0x309E972C),
+        nostrilTop: Color(0xFF4D4910),
+        nostrilBottom: Color(0xFF7D7722),
+        nostrilHighlight: Color(0xFFFFFCC7),
+        earOuterStops: <Color>[
+          Color(0xFFFFFFDE),
+          Color(0xFFF4F09E),
+          Color(0xFFCCC454),
+        ],
+        earInnerTop: Color(0xFFD9A66A),
+        earInnerBottom: Color(0xFFFFDFAA),
+        legFrontStops: <Color>[
+          Color(0xFFF8F4B0),
+          Color(0xFFE6E076),
+          Color(0xFFBEB644),
+        ],
+        legBackStops: <Color>[Color(0xFFDBD569), Color(0xFFB0A839)],
+        hoofFront: Color(0xFFC8C04C),
+        hoofBack: Color(0xFFA69E32),
+        tailMain: Color(0xFFECE684),
+        tailShadow: Color(0xFFC2BA4A),
+        slotLipTop: Color(0xFFB8B03F),
+        slotLipBottom: Color(0xFFFFFFE0),
+        floorShadowCore: Color(0x34A19A30),
+        floorShadowEdge: Color(0x14CFC85E),
+        blushColor: Color(0xFFFF8F9B),
+        featureInk: Color(0xFF454012),
+        metallicSparkle: null,
+      ),
+      PigSkin.mint => const _PigSkinPalette(
+        bodyStops: <Color>[
+          Color(0xFFE6FFF3),
+          Color(0xFFB3FAD8),
+          Color(0xFF76E8B7),
+          Color(0xFF3FB885),
+        ],
+        bounceLight: Color(0xFFDFFFEF),
+        snoutStops: <Color>[
+          Color(0xFFD9FDEC),
+          Color(0xFF9BF4CA),
+          Color(0xFF5ED9A4),
+          Color(0xFF34A876),
+        ],
+        snoutShadow: Color(0x302B9467),
+        nostrilTop: Color(0xFF154F38),
+        nostrilBottom: Color(0xFF2B7A5A),
+        nostrilHighlight: Color(0xFFC7FCE2),
+        earOuterStops: <Color>[
+          Color(0xFFDCFEEF),
+          Color(0xFF9FF5CD),
+          Color(0xFF4CC693),
+        ],
+        earInnerTop: Color(0xFF47B889),
+        earInnerBottom: Color(0xFFB5F9DA),
+        legFrontStops: <Color>[
+          Color(0xFFB6F9D9),
+          Color(0xFF72E2B2),
+          Color(0xFF3EB381),
+        ],
+        legBackStops: <Color>[Color(0xFF66D6A6), Color(0xFF34A374)],
+        hoofFront: Color(0xFF45BF8B),
+        hoofBack: Color(0xFF2D996B),
+        tailMain: Color(0xFF83ECB9),
+        tailShadow: Color(0xFF45BA88),
+        slotLipTop: Color(0xFF3AB07E),
+        slotLipBottom: Color(0xFFE0FFF1),
+        floorShadowCore: Color(0x342F9C6F),
+        floorShadowEdge: Color(0x1465D1A3),
+        blushColor: Color(0xFFFF8BAE),
+        featureInk: Color(0xFF174734),
+        metallicSparkle: null,
+      ),
+      PigSkin.aqua => const _PigSkinPalette(
+        bodyStops: <Color>[
+          Color(0xFFE4FAFC),
+          Color(0xFFA9E5EB),
+          Color(0xFF5BBAC4),
+          Color(0xFF2F8894),
+        ],
+        bounceLight: Color(0xFFDDF7FA),
+        snoutStops: <Color>[
+          Color(0xFFD5F4F7),
+          Color(0xFF8FD9E2),
+          Color(0xFF4CAAB5),
+          Color(0xFF287B87),
+        ],
+        snoutShadow: Color(0x30216F7A),
+        nostrilTop: Color(0xFF113F47),
+        nostrilBottom: Color(0xFF246A75),
+        nostrilHighlight: Color(0xFFC2EFF5),
+        earOuterStops: <Color>[
+          Color(0xFFD9F6F9),
+          Color(0xFF92DCE4),
+          Color(0xFF3B95A1),
+        ],
+        earInnerTop: Color(0xFF3A8E99),
+        earInnerBottom: Color(0xFFAEE6ED),
+        legFrontStops: <Color>[
+          Color(0xFFAEE6EC),
+          Color(0xFF58B5C0),
+          Color(0xFF2E8591),
+        ],
+        legBackStops: <Color>[Color(0xFF4EA8B3), Color(0xFF267782)],
+        hoofFront: Color(0xFF38929E),
+        hoofBack: Color(0xFF226F7A),
+        tailMain: Color(0xFF69C3CD),
+        tailShadow: Color(0xFF348D99),
+        slotLipTop: Color(0xFF2E8591),
+        slotLipBottom: Color(0xFFDDF7FA),
+        floorShadowCore: Color(0x36247480),
+        floorShadowEdge: Color(0x145AB4BF),
+        blushColor: Color(0xFFFF8AA6),
+        featureInk: Color(0xFF133B42),
+        metallicSparkle: null,
+      ),
+      PigSkin.lavender => const _PigSkinPalette(
+        bodyStops: <Color>[
+          Color(0xFFFCEBFF),
+          Color(0xFFF2C2FD),
+          Color(0xFFE095F2),
+          Color(0xFFB360C7),
+        ],
+        bounceLight: Color(0xFFF9E2FF),
+        snoutStops: <Color>[
+          Color(0xFFF9DCFF),
+          Color(0xFFEBACFA),
+          Color(0xFFD37FE8),
+          Color(0xFFA852BC),
+        ],
+        snoutShadow: Color(0x309644AA),
+        nostrilTop: Color(0xFF4A1859),
+        nostrilBottom: Color(0xFF7B3391),
+        nostrilHighlight: Color(0xFFF5CCFF),
+        earOuterStops: <Color>[
+          Color(0xFFF9E0FF),
+          Color(0xFFEDB4FB),
+          Color(0xFFBD69D1),
+        ],
+        earInnerTop: Color(0xFFB863CC),
+        earInnerBottom: Color(0xFFF1B8FF),
+        legFrontStops: <Color>[
+          Color(0xFFF2C4FD),
+          Color(0xFFDC8FEF),
+          Color(0xFFAE5CC2),
+        ],
+        legBackStops: <Color>[Color(0xFFD384E6), Color(0xFFA14EB5)],
+        hoofFront: Color(0xFFBA67CE),
+        hoofBack: Color(0xFF9947AD),
+        tailMain: Color(0xFFE5A0F6),
+        tailShadow: Color(0xFFB662CA),
+        slotLipTop: Color(0xFFAD5AC2),
+        slotLipBottom: Color(0xFFF9E0FF),
+        floorShadowCore: Color(0x369C4BB0),
+        floorShadowEdge: Color(0x14D182E3),
+        blushColor: Color(0xFFFF7DB8),
+        featureInk: Color(0xFF42174F),
+        metallicSparkle: null,
+      ),
+      PigSkin.wisteria => const _PigSkinPalette(
+        bodyStops: <Color>[
+          Color(0xFFF3EEFA),
+          Color(0xFFD3C4E8),
+          Color(0xFFA690C4),
+          Color(0xFF745E96),
+        ],
+        bounceLight: Color(0xFFEDE6F7),
+        snoutStops: <Color>[
+          Color(0xFFEBE2F7),
+          Color(0xFFC4B1DE),
+          Color(0xFF977FB8),
+          Color(0xFF69538A),
+        ],
+        snoutShadow: Color(0x305E4A7D),
+        nostrilTop: Color(0xFF34244D),
+        nostrilBottom: Color(0xFF5D4680),
+        nostrilHighlight: Color(0xFFE3D7F5),
+        earOuterStops: <Color>[
+          Color(0xFFEEE6F8),
+          Color(0xFFC8B6E0),
+          Color(0xFF7E68A0),
+        ],
+        earInnerTop: Color(0xFF7F69A1),
+        earInnerBottom: Color(0xFFD4C5EA),
+        legFrontStops: <Color>[
+          Color(0xFFD5C6EA),
+          Color(0xFFA18BBF),
+          Color(0xFF715B91),
+        ],
+        legBackStops: <Color>[Color(0xFF9680B5), Color(0xFF654F85)],
+        hoofFront: Color(0xFF7A649C),
+        hoofBack: Color(0xFF5E497D),
+        tailMain: Color(0xFFB19DCF),
+        tailShadow: Color(0xFF79639A),
+        slotLipTop: Color(0xFF705A91),
+        slotLipBottom: Color(0xFFEEE6F8),
+        floorShadowCore: Color(0x36644F85),
+        floorShadowEdge: Color(0x149A85BA),
+        blushColor: Color(0xFFFF86B5),
+        featureInk: Color(0xFF302147),
+        metallicSparkle: null,
+      ),
       PigSkin.silver => const _PigSkinPalette(
         bodyStops: <Color>[
           Color(0xFFFFFFFF),
@@ -1010,6 +1404,9 @@ class _PiggyBank3DPainter extends CustomPainter {
     required this.shockBlend,
     required this.shockPopT,
     required this.shockClock,
+    required this.sadBlend,
+    required this.cryingBlend,
+    required this.cryClock,
     required this.isStretching,
     required this.stretchOffset,
     required this.grabSquish,
@@ -1038,6 +1435,9 @@ class _PiggyBank3DPainter extends CustomPainter {
   final double shockBlend;
   final double shockPopT;
   final double shockClock;
+  final double sadBlend;
+  final double cryingBlend;
+  final double cryClock;
   final bool isStretching;
   final Offset stretchOffset;
   final double grabSquish;
@@ -1231,6 +1631,23 @@ class _PiggyBank3DPainter extends CustomPainter {
           math.sin(shockClock * 56.0) * 2.8 * tremorDecay * shockBlend;
       wiggleAngle +=
           math.sin(shockClock * 42.0) * 0.025 * tremorDecay * shockBlend;
+    }
+
+    // Withdrawal Sad (<= ฿500) gentle slump & Crying (> ฿500) sobbing hiccup physics
+    if (sadBlend > 0.01) {
+      final slowSigh = (math.sin(cryClock * 2.6) + 1.0) * 0.5;
+      scaleX += (0.035 + slowSigh * 0.014) * sadBlend;
+      scaleY -= (0.045 + slowSigh * 0.016) * sadBlend;
+      jumpY += (4.5 + slowSigh * 2.0) * sadBlend;
+      wiggleAngle += math.sin(cryClock * 1.9) * 0.032 * sadBlend;
+    }
+    if (cryingBlend > 0.01) {
+      final sobPulse = math.sin(cryClock * 10.5).abs();
+      scaleX += (0.045 - sobPulse * 0.025) * cryingBlend;
+      scaleY -= (0.050 - sobPulse * 0.032) * cryingBlend;
+      jumpY += (5.5 - sobPulse * 4.2) * cryingBlend;
+      shockTremorX += math.sin(cryClock * 36.0) * 1.45 * cryingBlend;
+      wiggleAngle += math.sin(cryClock * 8.0) * 0.038 * cryingBlend;
     }
 
     // Tactile "squish-grab" feedback pulse right as long-press locks onto the pig
@@ -2810,7 +3227,35 @@ class _PiggyBank3DPainter extends CustomPainter {
       return;
     }
 
-    // Priority 3: Stretched-rubber playful scrunched / ticklish eyes
+    // Priority 4: Withdrawal > ฿500 Cartoon Crying Eyes & Streaming 3D Tears
+    if (cryingBlend > 0.12) {
+      _paintCryingEyesAndTears(
+        canvas: canvas,
+        palette: palette,
+        origin: origin,
+        radius: radius,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        blend: cryingBlend,
+      );
+      return;
+    }
+
+    // Priority 5: Withdrawal <= ฿500 Droopy Sad Puppy Eyes
+    if (sadBlend > 0.12) {
+      _paintSadEyes(
+        canvas: canvas,
+        palette: palette,
+        origin: origin,
+        radius: radius,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        blend: sadBlend,
+      );
+      return;
+    }
+
+    // Priority 6: Stretched-rubber playful scrunched / ticklish eyes
     if (stretchFaceBlend > 0.28) {
       _paintStretchedEyes(
         canvas: canvas,
@@ -2916,6 +3361,283 @@ class _PiggyBank3DPainter extends CustomPainter {
           Paint()..color = Colors.white.withValues(alpha: 0.72),
         );
       }
+    }
+  }
+
+  /// Renders droopy watery puppy eyes with upturned inner brows for sad
+  /// withdrawals (`<= ฿500`).
+  void _paintSadEyes({
+    required Canvas canvas,
+    required _PigSkinPalette palette,
+    required Offset origin,
+    required double radius,
+    required double yawAngle,
+    required double pitchAngle,
+    required double blend,
+  }) {
+    final quiver = math.sin(cryClock * 8.0) * 0.8 * blend;
+    for (final sign in const <double>[-1.0, 1.0]) {
+      final p = _project(
+        x: sign * 0.35,
+        y: -0.11,
+        z: 0.67,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        radius: radius,
+        origin: origin,
+      );
+      final eyeR = radius * 0.122 * p.scale;
+      final eyeCenter = p.offset.translate(0, quiver);
+
+      // Glossy dark watery iris
+      canvas.drawCircle(
+        eyeCenter,
+        eyeR,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.22, -0.25),
+            colors: <Color>[
+              Color.lerp(palette.featureInk, const Color(0xFF4C8DFF), 0.20)!,
+              Color.lerp(palette.featureInk, Colors.black, 0.35)!,
+            ],
+          ).createShader(Rect.fromCircle(center: eyeCenter, radius: eyeR)),
+      );
+
+      // Big shimmering watery catchlight + pooling glassy tear rim at bottom of eye
+      canvas.drawCircle(
+        eyeCenter.translate(-eyeR * 0.28, -eyeR * 0.26),
+        eyeR * 0.36,
+        Paint()..color = Colors.white.withValues(alpha: 0.96 * blend),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: eyeCenter.translate(0, eyeR * 0.56),
+          width: eyeR * 1.38,
+          height: eyeR * 0.54,
+        ),
+        Paint()..color = const Color(0xFF8BE4FF).withValues(alpha: 0.72 * blend),
+      );
+
+      // Small single trembling tear bead clinging to outer corner
+      final beadDrop = ((cryClock * 0.55 + (sign > 0 ? 0.35 : 0.0)) % 1.0);
+      final beadCenter = eyeCenter.translate(
+        sign * eyeR * 0.85,
+        eyeR * (0.45 + beadDrop * 1.45),
+      );
+      final beadAlpha = ((1.0 - beadDrop * 0.7) * blend).clamp(0.0, 1.0);
+      final beadR = eyeR * (0.34 - beadDrop * 0.08);
+      final beadPath = Path()
+        ..moveTo(beadCenter.dx, beadCenter.dy - beadR * 1.45)
+        ..quadraticBezierTo(
+          beadCenter.dx + beadR * 1.15,
+          beadCenter.dy + beadR * 0.1,
+          beadCenter.dx,
+          beadCenter.dy + beadR * 1.05,
+        )
+        ..quadraticBezierTo(
+          beadCenter.dx - beadR * 1.15,
+          beadCenter.dy + beadR * 0.1,
+          beadCenter.dx,
+          beadCenter.dy - beadR * 1.45,
+        )
+        ..close();
+      canvas.drawPath(
+        beadPath,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.3, -0.3),
+            colors: <Color>[
+              Colors.white.withValues(alpha: 0.95 * beadAlpha),
+              const Color(0xFF66D1FF).withValues(alpha: 0.88 * beadAlpha),
+            ],
+          ).createShader(Rect.fromCircle(center: beadCenter, radius: beadR * 1.5)),
+      );
+
+      // Sad upturned worried eyebrow sloping downward toward outer edge
+      final browPath = Path()
+        ..moveTo(eyeCenter.dx - sign * eyeR * 0.72, eyeCenter.dy - eyeR * 1.38)
+        ..quadraticBezierTo(
+          eyeCenter.dx,
+          eyeCenter.dy - eyeR * 1.16,
+          eyeCenter.dx + sign * eyeR * 0.98,
+          eyeCenter.dy - eyeR * 0.74,
+        );
+      canvas.drawPath(
+        browPath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (radius * 0.042).clamp(2.6, 4.6)
+          ..strokeCap = StrokeCap.round
+          ..color = palette.featureInk.withValues(alpha: 0.92 * blend),
+      );
+    }
+  }
+
+  /// Renders dramatic cartoon crying squeezed eyes with animated 3D glossy
+  /// streaming tear rivers & flying teardrop splashes for large withdrawals (> ฿500).
+  void _paintCryingEyesAndTears({
+    required Canvas canvas,
+    required _PigSkinPalette palette,
+    required Offset origin,
+    required double radius,
+    required double yawAngle,
+    required double pitchAngle,
+    required double blend,
+  }) {
+    final sobJitter = math.sin(cryClock * 26.0) * 1.4 * blend;
+
+    for (final sign in const <double>[-1.0, 1.0]) {
+      final p = _project(
+        x: sign * 0.35,
+        y: -0.12,
+        z: 0.68,
+        yawAngle: yawAngle,
+        pitchAngle: pitchAngle,
+        radius: radius,
+        origin: origin,
+      );
+      final eyeR = radius * 0.126 * p.scale;
+      final eyeCenter = p.offset.translate(0, sobJitter);
+
+      // 1. Cascading cartoon blue-white 3D waterfall tear river pouring down cheek
+      final riverTop = eyeCenter.translate(sign * eyeR * 0.12, eyeR * 0.22);
+      final riverLen = radius * (0.58 + math.sin(cryClock * 12.0 + sign) * 0.05);
+      final riverW = eyeR * 0.88;
+      final wave = math.sin(cryClock * 14.0 + sign * 1.5) * eyeR * 0.24;
+
+      final riverPath = Path()
+        ..moveTo(riverTop.dx - riverW * 0.48, riverTop.dy)
+        ..cubicTo(
+          riverTop.dx - riverW * 0.72 + wave,
+          riverTop.dy + riverLen * 0.36,
+          riverTop.dx - riverW * 0.56 - wave,
+          riverTop.dy + riverLen * 0.72,
+          riverTop.dx - riverW * 0.22,
+          riverTop.dy + riverLen,
+        )
+        ..quadraticBezierTo(
+          riverTop.dx + sign * riverW * 0.15,
+          riverTop.dy + riverLen + eyeR * 0.32,
+          riverTop.dx + riverW * 0.44,
+          riverTop.dy + riverLen * 0.96,
+        )
+        ..cubicTo(
+          riverTop.dx + riverW * 0.78 - wave,
+          riverTop.dy + riverLen * 0.66,
+          riverTop.dx + riverW * 0.76 + wave,
+          riverTop.dy + riverLen * 0.30,
+          riverTop.dx + riverW * 0.48,
+          riverTop.dy,
+        )
+        ..close();
+
+      canvas.drawPath(
+        riverPath,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              const Color(0xFFB8F0FF).withValues(alpha: 0.94 * blend),
+              const Color(0xFF4CC6FF).withValues(alpha: 0.86 * blend),
+              const Color(0xFF4CC6FF).withValues(alpha: 0.18 * blend),
+            ],
+            stops: const <double>[0.0, 0.68, 1.0],
+          ).createShader(
+            Rect.fromLTWH(
+              riverTop.dx - riverW,
+              riverTop.dy,
+              riverW * 2.0,
+              riverLen + eyeR,
+            ),
+          ),
+      );
+
+      // Glossy animated highlight shimmer sliding down the tear river
+      final shimmerPhase = (cryClock * 2.4 + (sign > 0 ? 0.5 : 0.0)) % 1.0;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: riverTop.translate(
+            -riverW * 0.14 + wave * 0.4,
+            riverLen * (0.14 + shimmerPhase * 0.62),
+          ),
+          width: riverW * 0.28,
+          height: riverLen * 0.20,
+        ),
+        Paint()
+          ..color = Colors.white.withValues(
+            alpha: (0.85 * (1.0 - shimmerPhase * 0.6)) * blend,
+          ),
+      );
+
+      // 2. Two flying cartoon teardrop droplets splashing outward from eye corner
+      for (var d = 0; d < 2; d++) {
+        final dropT = (cryClock * 1.85 + d * 0.52 + (sign > 0 ? 0.25 : 0.0)) % 1.0;
+        final dx = sign * (eyeR * 0.95 + dropT * radius * 0.34);
+        final dy = -eyeR * 0.18 + dropT * dropT * radius * 0.42 - dropT * radius * 0.14;
+        final dropCenter = eyeCenter.translate(dx, dy);
+        final dropR = eyeR * (0.34 - dropT * 0.10);
+        final dropAlpha = ((1.0 - dropT) * blend).clamp(0.0, 1.0);
+
+        canvas.drawCircle(
+          dropCenter,
+          dropR,
+          Paint()
+            ..shader = RadialGradient(
+              center: const Alignment(-0.3, -0.3),
+              colors: <Color>[
+                Colors.white.withValues(alpha: 0.95 * dropAlpha),
+                const Color(0xFF56CBFF).withValues(alpha: 0.90 * dropAlpha),
+              ],
+            ).createShader(Rect.fromCircle(center: dropCenter, radius: dropR)),
+        );
+      }
+
+      // 3. Squeezed crying eye chevron (`>` / `<`) with pooling glossy tear cushion
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: eyeCenter.translate(0, eyeR * 0.18),
+          width: eyeR * 2.1,
+          height: eyeR * 0.85,
+        ),
+        Paint()..color = const Color(0xFF9CE8FF).withValues(alpha: 0.72 * blend),
+      );
+
+      final cryEyePath = Path()
+        ..moveTo(eyeCenter.dx - sign * eyeR * 0.95, eyeCenter.dy - eyeR * 0.46)
+        ..quadraticBezierTo(
+          eyeCenter.dx + sign * eyeR * 0.65,
+          eyeCenter.dy,
+          eyeCenter.dx - sign * eyeR * 0.90,
+          eyeCenter.dy + eyeR * 0.52,
+        );
+      canvas.drawPath(
+        cryEyePath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (radius * 0.056).clamp(3.6, 6.0)
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = palette.featureInk.withValues(alpha: blend),
+      );
+
+      // Deeply furrowed sad eyebrow above squeezed crying eye
+      final browPath = Path()
+        ..moveTo(eyeCenter.dx - sign * eyeR * 0.78, eyeCenter.dy - eyeR * 1.32)
+        ..quadraticBezierTo(
+          eyeCenter.dx,
+          eyeCenter.dy - eyeR * 1.06,
+          eyeCenter.dx + sign * eyeR * 0.95,
+          eyeCenter.dy - eyeR * 0.62,
+        );
+      canvas.drawPath(
+        browPath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (radius * 0.044).clamp(2.8, 4.8)
+          ..strokeCap = StrokeCap.round
+          ..color = palette.featureInk.withValues(alpha: 0.94 * blend),
+      );
     }
   }
 
@@ -3583,6 +4305,57 @@ class _PiggyBank3DPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = (radius * 0.024).clamp(1.8, 3.0)
+          ..color = palette.featureInk,
+      );
+    } else if (cryingBlend > 0.20) {
+      // Trembling wide-open wobbly cartoon wailing mouth!
+      final wobble = math.sin(cryClock * 20.0) * h * 0.14;
+      final cryW = w * 1.15;
+      final cryH = h * (1.35 + math.sin(cryClock * 11.0).abs() * 0.28);
+      final cryMouth = Path()
+        ..moveTo(p.offset.dx - cryW * 0.72, p.offset.dy + cryH * 0.44)
+        ..quadraticBezierTo(
+          p.offset.dx,
+          p.offset.dy - cryH * 0.56 + wobble,
+          p.offset.dx + cryW * 0.72,
+          p.offset.dy + cryH * 0.44,
+        )
+        ..quadraticBezierTo(
+          p.offset.dx,
+          p.offset.dy + cryH * 0.82 - wobble,
+          p.offset.dx - cryW * 0.72,
+          p.offset.dy + cryH * 0.44,
+        )
+        ..close();
+      canvas.drawPath(cryMouth, Paint()..color = palette.featureInk);
+      canvas.save();
+      canvas.clipPath(cryMouth);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: p.offset.translate(0, cryH * 0.56),
+          width: cryW * 0.85,
+          height: cryH * 0.58,
+        ),
+        Paint()..color = const Color(0xFFFF7AA8),
+      );
+      canvas.restore();
+    } else if (sadBlend > 0.20) {
+      // Soft quivering downturned sad frown
+      final quiver = math.sin(cryClock * 10.0) * h * 0.08;
+      final frownPath = Path()
+        ..moveTo(p.offset.dx - w * 0.78, p.offset.dy + h * 0.42)
+        ..quadraticBezierTo(
+          p.offset.dx,
+          p.offset.dy - h * 0.36 + quiver,
+          p.offset.dx + w * 0.78,
+          p.offset.dy + h * 0.42,
+        );
+      canvas.drawPath(
+        frownPath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = (radius * 0.044).clamp(2.8, 4.8)
+          ..strokeCap = StrokeCap.round
           ..color = palette.featureInk,
       );
     } else if (stretchFaceBlend > 0.35 && heartBlend <= 0.12) {

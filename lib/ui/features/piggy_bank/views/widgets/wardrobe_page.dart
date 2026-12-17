@@ -9,7 +9,8 @@ import '../../view_models/pocket_pig_view_model.dart';
 import 'piggy_bank_3d.dart';
 
 /// Dedicated full-page Wardrobe tab ("แต่งตัว") combining a live interactive
-/// 3D piggy showcase with unlockable skins (Pink / Silver / Gold), headwear,
+/// 3D piggy showcase, free pastel piggy bank colors (no points required),
+/// unlockable special metallic skins (Silver 10k / Gold 100k), headwear,
 /// and eyewear selectors.
 class WardrobePage extends StatefulWidget {
   const WardrobePage({
@@ -35,13 +36,15 @@ class _WardrobePageState extends State<WardrobePage> {
       builder: (BuildContext context, Widget? child) {
         final vm = widget.viewModel;
         final current = vm.customization;
-        final lifetimeTotal = vm.lifetimeTotalAmount;
+        final unlockTotal = vm.unlockProgressAmount;
+        final freePastels = PigSkin.freePastelSkins;
+        final specialSkins = PigSkin.specialUnlockSkins;
 
         return LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final previewPigSize = math
-                .min(constraints.maxWidth * 0.44, 196.0)
-                .clamp(144.0, 196.0);
+                .min(constraints.maxWidth * 0.42, 188.0)
+                .clamp(140.0, 188.0);
 
             return SingleChildScrollView(
               key: const Key('wardrobe_page_scroll'),
@@ -52,7 +55,7 @@ class _WardrobePageState extends State<WardrobePage> {
                 children: <Widget>[
                   // 1. Live Interactive 3D Piggy Wardrobe Showcase
                   Container(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
@@ -79,26 +82,31 @@ class _WardrobePageState extends State<WardrobePage> {
                       children: <Widget>[
                         Row(
                           children: <Widget>[
-                            const Expanded(
+                            Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
                                   Text(
-                                    'แต่งตัวน้องหมู',
-                                    style: TextStyle(
-                                      fontSize: 19,
+                                    'แต่งตัว • ${vm.currentJar.name}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 18,
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: -0.3,
                                       color: PocketPigColors.textPrimary,
                                     ),
                                   ),
-                                  SizedBox(height: 2),
+                                  const SizedBox(height: 2),
                                   Text(
-                                    'แตะหรือหมุนน้องหมูเพื่อดูชุดแบบ 3D ได้เลย',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: PocketPigColors.textSecondary,
+                                    'ยอดปลดล็อกสะสม ${formatBaht(unlockTotal)} (ไม่ลดเมื่อแคะกระปุก)',
+                                    key: const Key('wardrobe_unlock_total_text'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: PocketPigColors.moneyGreenDark,
                                     ),
                                   ),
                                 ],
@@ -133,6 +141,7 @@ class _WardrobePageState extends State<WardrobePage> {
                         const SizedBox(height: 4),
                         Center(
                           child: PiggyBank3D(
+                            key: const Key('wardrobe_preview_piggy_3d'),
                             size: previewPigSize,
                             mood: vm.mood,
                             customization: vm.customization,
@@ -153,24 +162,50 @@ class _WardrobePageState extends State<WardrobePage> {
                   ),
                   const SizedBox(height: 18),
 
-                  // 2. Piggy Bank Skins (Pink / Silver / Gold)
+                  // 2. Free Pastel Piggy Bank Colors (No Points Required!)
+                  const _WardrobeSectionTitle(
+                    title: 'สีพาสเทล (ฟรี ไม่ใช้แต้ม)',
+                    subtitle: 'เปลี่ยนสีได้ทันที 9 โทนพาสเทล',
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: freePastels
+                        .map((PigSkin skin) {
+                          final selected = current.skin == skin;
+                          return _PastelSwatchPill(
+                            key: Key(skin.id),
+                            skin: skin,
+                            selected: selected,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              vm.selectSkin(skin);
+                            },
+                          );
+                        })
+                        .toList(growable: false),
+                  ),
+                  const SizedBox(height: 18),
+
+                  // 3. Special Unlockable Metallic Skins (Silver 10k / Gold 100k)
                   const _WardrobeSectionTitle(
                     title: 'สีกระปุกหมูพิเศษ',
-                    subtitle: 'นับจากยอดออมสะสมรวมทุกกระปุก',
+                    subtitle: 'ปลดล็อกจากยอดฝากสะสม',
                   ),
                   const SizedBox(height: 10),
                   Row(
-                    children: PigSkin.values
+                    children: specialSkins
                         .map((PigSkin skin) {
                           final unlocked = vm.isSkinUnlocked(skin);
                           final selected = current.skin == skin;
-                          final remaining = (skin.unlockAmount - lifetimeTotal)
+                          final remaining = (skin.unlockAmount - unlockTotal)
                               .clamp(0, skin.unlockAmount);
 
                           return Expanded(
                             child: Padding(
                               padding: EdgeInsets.only(
-                                right: skin == PigSkin.gold ? 0 : 10,
+                                right: skin == specialSkins.last ? 0 : 10,
                               ),
                               child: _WardrobeSkinCard(
                                 key: Key(skin.id),
@@ -192,7 +227,7 @@ class _WardrobePageState extends State<WardrobePage> {
                   ),
                   const SizedBox(height: 18),
 
-                  // 3. Headwear (None / Flower / Ribbon / Mini Crown)
+                  // 4. Headwear (None / Flower / Ribbon / Mini Crown)
                   const _WardrobeSectionTitle(title: 'ของตกแต่งหัว'),
                   const SizedBox(height: 10),
                   Wrap(
@@ -221,7 +256,7 @@ class _WardrobePageState extends State<WardrobePage> {
                   ),
                   const SizedBox(height: 18),
 
-                  // 4. Eyewear (None / Cute Glasses / Sunglasses)
+                  // 5. Eyewear (None / Cute Glasses / Sunglasses)
                   const _WardrobeSectionTitle(title: 'แว่นตา'),
                   const SizedBox(height: 10),
                   Wrap(
@@ -254,6 +289,103 @@ class _WardrobePageState extends State<WardrobePage> {
           },
         );
       },
+    );
+  }
+}
+
+class _PastelSwatchPill extends StatelessWidget {
+  const _PastelSwatchPill({
+    super.key,
+    required this.skin,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final PigSkin skin;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected
+          ? PocketPigColors.surfaceTint
+          : PocketPigColors.surfaceGlass,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected
+                  ? PocketPigColors.pinkPrimary
+                  : PocketPigColors.borderSoftPink,
+              width: selected ? 2.1 : 1.3,
+            ),
+            boxShadow: selected
+                ? const <BoxShadow>[
+                    BoxShadow(
+                      color: PocketPigColors.pinkShadow,
+                      blurRadius: 10,
+                      offset: Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        center: const Alignment(-0.3, -0.35),
+                        colors: <Color>[
+                          skin.swatchLight,
+                          skin.swatchMid,
+                          skin.swatchDark,
+                        ],
+                      ),
+                      border: Border.all(color: Colors.white, width: 1.8),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(
+                          color: skin.swatchDark.withValues(alpha: 0.28),
+                          blurRadius: 5,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (selected)
+                    const Icon(
+                      Icons.check_rounded,
+                      size: 14,
+                      color: Colors.white,
+                    ),
+                ],
+              ),
+              const SizedBox(width: 7),
+              Text(
+                skin.label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                  color: PocketPigColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -449,11 +581,7 @@ class _WardrobeSkinCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  skin.unlockAmount == 0
-                      ? 'ปลดล็อกแล้ว'
-                      : (unlocked
-                            ? 'ปลดล็อกแล้ว'
-                            : 'ครบ ${formatBaht(skin.unlockAmount)}'),
+                  unlocked ? 'ปลดล็อกแล้ว' : 'ครบ ${formatBaht(skin.unlockAmount)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
