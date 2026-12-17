@@ -10,15 +10,19 @@ import 'widgets/cash_check_dialog.dart';
 import 'widgets/fire_edge_overlay.dart';
 import 'widgets/floating_money_item.dart';
 import 'widgets/flying_money_overlay.dart';
-import 'widgets/history_sheet.dart';
+import 'widgets/liquid_glass_nav_bar.dart';
 import 'widgets/money_rain_backdrop.dart';
 import 'widgets/piggy_bank_3d.dart';
 import 'widgets/rainbow_stage_overlay.dart';
+import 'widgets/savings_details_page.dart';
 import 'widgets/savings_header.dart';
-import 'widgets/wardrobe_sheet.dart';
+import 'widgets/wardrobe_page.dart';
 
-/// Primary interactive Pocket Pig screen with floating banknotes, cash check,
-/// and coins suspended above an expressive customizable 3D piggy bank.
+/// Primary interactive Pocket Pig shell with a floating Liquid Glass 3-tab
+/// bottom bar:
+/// 0. หน้าหลัก (interactive 3D piggy bank + floating coins/banknotes/check)
+/// 1. รายละเอียดการออม (current & previous piggy banks + per-jar analytics)
+/// 2. แต่งตัว (dedicated 3D wardrobe showcase & unlockable skins/accessories)
 class PocketPigScreen extends StatefulWidget {
   const PocketPigScreen({super.key, required this.viewModel});
 
@@ -36,6 +40,7 @@ class _PocketPigScreenState extends State<PocketPigScreen>
   final GlobalKey _slotAnchorKey = GlobalKey();
   final List<FlyingMoneyDrop> _activeDrops = <FlyingMoneyDrop>[];
 
+  int _selectedTabIndex = 0;
   int _nextDropId = 1;
   double _pointerYaw = 0.0;
   double _pointerPitch = 0.0;
@@ -59,8 +64,25 @@ class _PocketPigScreenState extends State<PocketPigScreen>
     super.dispose();
   }
 
+  void _selectTab(int index) {
+    if (_selectedTabIndex == index) {
+      return;
+    }
+    if (index != 0) {
+      widget.viewModel.setHoveredMoney(null);
+    }
+    if (index == 2) {
+      widget.viewModel.markUnlocksSeen();
+    }
+    setState(() {
+      _selectedTabIndex = index;
+    });
+  }
+
   void _handlePointerMove(PointerHoverEvent event, BoxConstraints constraints) {
-    if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
+    if (_selectedTabIndex != 0 ||
+        constraints.maxWidth <= 0 ||
+        constraints.maxHeight <= 0) {
       return;
     }
     final normX = ((event.localPosition.dx / constraints.maxWidth) - 0.5) * 2;
@@ -154,38 +176,16 @@ class _PocketPigScreenState extends State<PocketPigScreen>
     controller.forward();
   }
 
-  void _openWardrobeSheet() {
-    widget.viewModel.markUnlocksSeen();
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: PocketPigColors.canvasTop,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-      ),
-      builder: (BuildContext _) => WardrobeSheet(viewModel: widget.viewModel),
-    );
-  }
-
-  void _openHistorySheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: PocketPigColors.canvasTop,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-      ),
-      builder: (BuildContext _) => HistorySheet(viewModel: widget.viewModel),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final navClearance = LiquidGlassNavBar.barHeight + bottomInset + 24.0;
+
     return Scaffold(
       body: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final isCompact = constraints.maxWidth < 560;
-          final isShort = constraints.maxHeight < 680;
+          final isShort = constraints.maxHeight < 700;
           final availableWidth =
               math.min(constraints.maxWidth, 900.0) - (isCompact ? 28.0 : 56.0);
           final maxContentWidth = math.min(constraints.maxWidth - 36, 800.0);
@@ -197,14 +197,14 @@ class _PocketPigScreenState extends State<PocketPigScreen>
           final noteH = noteW * (isCompact ? 0.64 : 0.58);
           final checkW = isCompact ? 132.0 : (noteW * 1.12).clamp(66.0, 112.0);
           final checkH = isCompact ? 48.0 : noteH;
-          final coinSize = ((maxContentWidth - 64) / 4).clamp(50.0, 66.0);
+          final coinSize = ((maxContentWidth - 64) / 4).clamp(48.0, 64.0);
 
           final pigSize = math
               .min(
-                constraints.maxWidth * (isCompact ? 0.62 : 0.41),
-                constraints.maxHeight * (isShort ? 0.35 : 0.42),
+                constraints.maxWidth * (isCompact ? 0.56 : 0.37),
+                constraints.maxHeight * (isShort ? 0.28 : 0.34),
               )
-              .clamp(176.0, 320.0);
+              .clamp(156.0, 290.0);
 
           return MouseRegion(
             onHover: (PointerHoverEvent e) =>
@@ -234,172 +234,75 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                 ),
 
                 SafeArea(
+                  bottom: false,
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 900),
                       child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: isCompact ? 14 : 28,
-                          vertical: isShort ? 10 : 18,
+                        padding: EdgeInsets.fromLTRB(
+                          isCompact ? 14 : 28,
+                          isShort ? 8 : 14,
+                          isCompact ? 14 : 28,
+                          0,
                         ),
                         child: ListenableBuilder(
                           listenable: widget.viewModel,
                           builder: (BuildContext context, Widget? child) {
                             final vm = widget.viewModel;
-                            final hovered = vm.hoveredItem;
-                            final pigYaw = hovered != null
-                                ? vm.hoverNormalizedX * 0.30
-                                : _pointerYaw;
-                            final pigPitch = hovered != null
-                                ? -0.18
-                                : _pointerPitch;
-
-                            final upperPaperItems = isCompact
-                                ? vm.banknotes
-                                : <MoneyItem>[
-                                    ...vm.banknotes,
-                                    vm.cashCheckLauncher,
-                                  ];
 
                             return Column(
                               children: <Widget>[
-                                // Minimal rounded top header
+                                // Minimal rounded top header (brand + live savings + music)
                                 SavingsHeader(
                                   totalAmount: vm.totalAmount,
-                                  depositCount: vm.depositCount,
-                                  hasNewUnlock: vm.hasNewUnlock,
                                   isMusicEnabled: vm.isMusicEnabled,
                                   isCompact: isCompact,
                                   onToggleMusic: vm.toggleMusic,
-                                  onOpenWardrobe: _openWardrobeSheet,
-                                  onOpenHistory: _openHistorySheet,
                                 ),
+                                SizedBox(height: isShort ? 4 : 8),
 
-                                const Spacer(flex: 2),
-
-                                // On compact screens, float the Cash Check cleanly above the banknotes
-                                if (isCompact) ...<Widget>[
-                                  FloatingMoneyItem(
-                                    key: Key(
-                                      'money_${vm.cashCheckLauncher.id}',
-                                    ),
-                                    item: vm.cashCheckLauncher,
-                                    floatAnimation: _floatController,
-                                    width: checkW,
-                                    height: checkH,
-                                    onHoverChanged: (bool hovered) {
-                                      vm.setHoveredMoney(
-                                        hovered ? vm.cashCheckLauncher : null,
-                                        normalizedX: 0.0,
+                                // Active tab body (content extends underneath the floating glass bar)
+                                Expanded(
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 220),
+                                    switchInCurve: Curves.easeOutCubic,
+                                    switchOutCurve: Curves.easeIn,
+                                    transitionBuilder: (
+                                      Widget child,
+                                      Animation<double> animation,
+                                    ) {
+                                      return FadeTransition(
+                                        opacity: animation,
+                                        child: child,
                                       );
                                     },
-                                    onTap: (MoneyItem _, Offset center) =>
-                                        _handleCashCheckTap(
-                                          center,
-                                          checkW,
-                                          checkH,
-                                        ),
-                                  ),
-                                  SizedBox(height: isShort ? 4 : 8),
-                                ],
-
-                                // Floating green banknotes (+ Cash Check on wide screens) arc
-                                _FloatingMoneyArc(
-                                  items: upperPaperItems,
-                                  floatAnimation: _floatController,
-                                  widthForItem: (MoneyItem item) =>
-                                      item.isCashCheck ? checkW : noteW,
-                                  heightForItem: (MoneyItem item) =>
-                                      item.isCashCheck ? checkH : noteH,
-                                  arcDrop: isShort ? 6 : 13,
-                                  gap: upperGap,
-                                  onHoverChanged: (
-                                    MoneyItem item,
-                                    bool isHovering,
-                                    double normX,
-                                  ) {
-                                    vm.setHoveredMoney(
-                                      isHovering ? item : null,
-                                      normalizedX: isHovering ? normX : 0.0,
-                                    );
-                                  },
-                                  onTap: (MoneyItem item, Offset center) {
-                                    if (item.isCashCheck) {
-                                      _handleCashCheckTap(
-                                        center,
-                                        checkW,
-                                        checkH,
-                                      );
-                                    } else {
-                                      _launchMoneyDrop(
-                                        item,
-                                        center,
-                                        noteW,
-                                        noteH,
-                                      );
-                                    }
-                                  },
-                                ),
-
-                                SizedBox(height: isShort ? 6 : 14),
-
-                                // Floating honey-yellow coins arc right above the 3D piggy slot
-                                _FloatingMoneyArc(
-                                  items: vm.coins,
-                                  floatAnimation: _floatController,
-                                  widthForItem: (_) => coinSize,
-                                  heightForItem: (_) => coinSize,
-                                  arcDrop: isShort ? 8 : 16,
-                                  gap: isCompact ? 10 : 22,
-                                  onHoverChanged: (
-                                    MoneyItem item,
-                                    bool isHovering,
-                                    double normX,
-                                  ) {
-                                    vm.setHoveredMoney(
-                                      isHovering ? item : null,
-                                      normalizedX: isHovering ? normX : 0.0,
-                                    );
-                                  },
-                                  onTap: (MoneyItem item, Offset center) =>
-                                      _launchMoneyDrop(
-                                        item,
-                                        center,
-                                        coinSize,
-                                        coinSize,
+                                    child: switch (_selectedTabIndex) {
+                                      0 => _buildHomeTab(
+                                        key: const ValueKey<int>(0),
+                                        vm: vm,
+                                        isCompact: isCompact,
+                                        isShort: isShort,
+                                        noteW: noteW,
+                                        noteH: noteH,
+                                        checkW: checkW,
+                                        checkH: checkH,
+                                        coinSize: coinSize,
+                                        upperGap: upperGap,
+                                        pigSize: pigSize,
+                                        bottomClearance: navClearance,
                                       ),
-                                ),
-
-                                SizedBox(height: isShort ? 4 : 10),
-
-                                // Hero Customizable 3D Piggy Bank Centerpiece
-                                PiggyBank3D(
-                                  size: pigSize,
-                                  mood: vm.mood,
-                                  customization: vm.customization,
-                                  targetYaw: pigYaw,
-                                  targetPitch: pigPitch,
-                                  celebrationVersion: vm.celebrationVersion,
-                                  petVersion: vm.petVersion,
-                                  slotAnchorKey: _slotAnchorKey,
-                                  lastDepositedItem: vm.lastDepositedItem,
-                                  cheerMessage: vm.cheerMessage,
-                                  fullnessRatio: vm.goalProgress,
-                                  onTapPig: vm.petPig,
-                                  onStretchReleased: vm.onPigStretchReleased,
-                                ),
-
-                                const Spacer(flex: 3),
-
-                                // Compact minimal rounded goal progress pill
-                                _BottomGoalPill(
-                                  totalAmount: vm.totalAmount,
-                                  goalAmount: vm.goalAmount,
-                                  depositCount: vm.depositCount,
-                                  progress: vm.goalProgress,
-                                  isGoalReached: vm.isGoalReached,
-                                  hoveredItem: vm.hoveredItem,
-                                  onTap: _openHistorySheet,
+                                      1 => SavingsDetailsPage(
+                                        key: const ValueKey<int>(1),
+                                        viewModel: vm,
+                                        bottomClearance: navClearance,
+                                      ),
+                                      _ => WardrobePage(
+                                        key: const ValueKey<int>(2),
+                                        viewModel: vm,
+                                        bottomClearance: navClearance,
+                                      ),
+                                    },
+                                  ),
                                 ),
                               ],
                             );
@@ -438,6 +341,49 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                   ),
                 ),
 
+                // Floating Apple Liquid Glass 3-tab bottom bar
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: SafeArea(
+                    top: false,
+                    child: ListenableBuilder(
+                      listenable: widget.viewModel,
+                      builder: (BuildContext context, Widget? child) {
+                        final vm = widget.viewModel;
+                        return LiquidGlassNavBar(
+                          key: const Key('liquid_glass_nav_bar'),
+                          selectedIndex: _selectedTabIndex,
+                          onSelect: _selectTab,
+                          items: <LiquidGlassNavItem>[
+                            const LiquidGlassNavItem(
+                              key: Key('nav_tab_home'),
+                              label: 'หน้าหลัก',
+                              icon: Icons.home_outlined,
+                              activeIcon: Icons.home_rounded,
+                            ),
+                            const LiquidGlassNavItem(
+                              key: Key('nav_tab_savings'),
+                              label: 'รายละเอียดการออม',
+                              icon: Icons.savings_outlined,
+                              activeIcon: Icons.savings_rounded,
+                            ),
+                            LiquidGlassNavItem(
+                              key: const Key('nav_tab_wardrobe'),
+                              label: 'แต่งตัว',
+                              icon: Icons.auto_awesome_outlined,
+                              activeIcon: Icons.auto_awesome_rounded,
+                              showBadge: vm.hasNewUnlock,
+                              badgeColor: PocketPigColors.coinYellow,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
+
                 // Parabolic & cinematic >= ฿1,000 flyby drops into the piggy slot
                 if (_activeDrops.isNotEmpty)
                   Positioned.fill(
@@ -447,6 +393,144 @@ class _PocketPigScreenState extends State<PocketPigScreen>
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildHomeTab({
+    required Key key,
+    required PocketPigViewModel vm,
+    required bool isCompact,
+    required bool isShort,
+    required double noteW,
+    required double noteH,
+    required double checkW,
+    required double checkH,
+    required double coinSize,
+    required double upperGap,
+    required double pigSize,
+    required double bottomClearance,
+  }) {
+    final hovered = vm.hoveredItem;
+    final pigYaw = hovered != null ? vm.hoverNormalizedX * 0.30 : _pointerYaw;
+    final pigPitch = hovered != null ? -0.18 : _pointerPitch;
+
+    final upperPaperItems = isCompact
+        ? vm.banknotes
+        : <MoneyItem>[...vm.banknotes, vm.cashCheckLauncher];
+
+    return Padding(
+      key: key,
+      padding: EdgeInsets.only(bottom: bottomClearance - 8),
+      child: Column(
+        children: <Widget>[
+          const Spacer(flex: 1),
+
+          // On compact screens, float the Cash Check cleanly above the banknotes
+          if (isCompact) ...<Widget>[
+            FloatingMoneyItem(
+              key: Key('money_${vm.cashCheckLauncher.id}'),
+              item: vm.cashCheckLauncher,
+              floatAnimation: _floatController,
+              width: checkW,
+              height: checkH,
+              onHoverChanged: (bool hovered) {
+                vm.setHoveredMoney(
+                  hovered ? vm.cashCheckLauncher : null,
+                  normalizedX: 0.0,
+                );
+              },
+              onTap: (MoneyItem _, Offset center) =>
+                  _handleCashCheckTap(center, checkW, checkH),
+            ),
+            SizedBox(height: isShort ? 3 : 6),
+          ],
+
+          // Floating green banknotes (+ Cash Check on wide screens) arc
+          _FloatingMoneyArc(
+            items: upperPaperItems,
+            floatAnimation: _floatController,
+            widthForItem: (MoneyItem item) =>
+                item.isCashCheck ? checkW : noteW,
+            heightForItem: (MoneyItem item) =>
+                item.isCashCheck ? checkH : noteH,
+            arcDrop: isShort ? 5 : 11,
+            gap: upperGap,
+            onHoverChanged: (
+              MoneyItem item,
+              bool isHovering,
+              double normX,
+            ) {
+              vm.setHoveredMoney(
+                isHovering ? item : null,
+                normalizedX: isHovering ? normX : 0.0,
+              );
+            },
+            onTap: (MoneyItem item, Offset center) {
+              if (item.isCashCheck) {
+                _handleCashCheckTap(center, checkW, checkH);
+              } else {
+                _launchMoneyDrop(item, center, noteW, noteH);
+              }
+            },
+          ),
+
+          SizedBox(height: isShort ? 4 : 10),
+
+          // Floating honey-yellow coins arc right above the 3D piggy slot
+          _FloatingMoneyArc(
+            items: vm.coins,
+            floatAnimation: _floatController,
+            widthForItem: (_) => coinSize,
+            heightForItem: (_) => coinSize,
+            arcDrop: isShort ? 6 : 13,
+            gap: isCompact ? 10 : 22,
+            onHoverChanged: (
+              MoneyItem item,
+              bool isHovering,
+              double normX,
+            ) {
+              vm.setHoveredMoney(
+                isHovering ? item : null,
+                normalizedX: isHovering ? normX : 0.0,
+              );
+            },
+            onTap: (MoneyItem item, Offset center) =>
+                _launchMoneyDrop(item, center, coinSize, coinSize),
+          ),
+
+          SizedBox(height: isShort ? 2 : 8),
+
+          // Hero Customizable 3D Piggy Bank Centerpiece
+          PiggyBank3D(
+            size: pigSize,
+            mood: vm.mood,
+            customization: vm.customization,
+            targetYaw: pigYaw,
+            targetPitch: pigPitch,
+            celebrationVersion: vm.celebrationVersion,
+            petVersion: vm.petVersion,
+            slotAnchorKey: _slotAnchorKey,
+            lastDepositedItem: vm.lastDepositedItem,
+            cheerMessage: vm.cheerMessage,
+            fullnessRatio: vm.goalProgress,
+            onTapPig: vm.petPig,
+            onStretchReleased: vm.onPigStretchReleased,
+          ),
+
+          const Spacer(flex: 2),
+
+          // Compact minimal rounded goal progress pill (taps straight to Savings Details tab)
+          _BottomGoalPill(
+            totalAmount: vm.totalAmount,
+            goalAmount: vm.goalAmount,
+            depositCount: vm.depositCount,
+            progress: vm.goalProgress,
+            isGoalReached: vm.isGoalReached,
+            hoveredItem: vm.hoveredItem,
+            onTap: () => _selectTab(1),
+          ),
+        ],
       ),
     );
   }
@@ -552,7 +636,7 @@ class _BottomGoalPill extends StatelessWidget {
           borderRadius: BorderRadius.circular(999),
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
@@ -623,7 +707,7 @@ class _BottomGoalPill extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 7),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: SizedBox(

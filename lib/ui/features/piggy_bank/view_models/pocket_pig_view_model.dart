@@ -7,6 +7,7 @@ import '../../../../data/services/background_music_service.dart';
 import '../../../../domain/models/money_item.dart';
 import '../../../../domain/models/pig_customization.dart';
 import '../../../../domain/models/pig_mood.dart';
+import '../../../../domain/models/piggy_bank_jar.dart';
 
 /// ViewModel managing Pocket Pig savings state, interactive hover gaze,
 /// happy piggy celebration triggers, unlockable skins/accessories, and
@@ -85,27 +86,47 @@ class PocketPigViewModel extends ChangeNotifier {
   int _cheerIndex = 0;
   bool _hasNewUnlock = false;
   bool _isMusicEnabled = true;
+  String? _selectedJarId;
 
   List<MoneyItem> get coins => MoneyItem.defaultCoins;
   List<MoneyItem> get banknotes => MoneyItem.defaultBanknotes;
   MoneyItem get cashCheckLauncher => MoneyItem.cashCheckLauncher;
 
   int get totalAmount => _repository.totalAmount;
+  int get lifetimeTotalAmount => _repository.lifetimeTotalAmount;
   int get goalAmount => _repository.goalAmount;
   List<DepositRecord> get records => _repository.records;
   int get depositCount => _repository.records.length;
   PigCustomization get customization => _repository.customization;
 
+  PiggyBankJar get currentJar => _repository.currentJar;
+  List<PiggyBankJar> get previousJars => _repository.previousJars;
+  List<PiggyBankJar> get allJars => _repository.allJars;
+  String get defaultNextJarName => _repository.defaultNextJarName;
+
+  /// Currently inspected piggy bank in the Savings Details tab.
+  PiggyBankJar get selectedJar {
+    final targetId = _selectedJarId;
+    if (targetId != null) {
+      for (final jar in allJars) {
+        if (jar.id == targetId) {
+          return jar;
+        }
+      }
+    }
+    return currentJar;
+  }
+
   bool get hasNewUnlock => _hasNewUnlock;
   bool get isMusicEnabled => _isMusicEnabled;
 
-  bool isSkinUnlocked(PigSkin skin) => totalAmount >= skin.unlockAmount;
+  bool isSkinUnlocked(PigSkin skin) => lifetimeTotalAmount >= skin.unlockAmount;
 
   bool isHeadwearUnlocked(PigHeadwear headwear) =>
-      totalAmount >= headwear.unlockAmount;
+      lifetimeTotalAmount >= headwear.unlockAmount;
 
   bool isEyewearUnlocked(PigEyewear eyewear) =>
-      totalAmount >= eyewear.unlockAmount;
+      lifetimeTotalAmount >= eyewear.unlockAmount;
 
   int get unlockedExtrasCount {
     var count = 0;
@@ -167,17 +188,17 @@ class PocketPigViewModel extends ChangeNotifier {
   /// Finalizes a deposit once the animated money drops into the piggy slot,
   /// triggering joy animations and checking for new skin/accessory unlocks.
   void completeDeposit(MoneyItem item) {
-    final beforeTotal = totalAmount;
+    final beforeLifetime = lifetimeTotalAmount;
     final wasGoalReached = isGoalReached;
     _repository.addDeposit(item);
-    final afterTotal = totalAmount;
+    final afterLifetime = lifetimeTotalAmount;
 
     _lastDepositedItem = item;
     _celebrationVersion++;
 
     final unlockAnnouncement = _detectHighestNewUnlock(
-      beforeTotal: beforeTotal,
-      afterTotal: afterTotal,
+      beforeTotal: beforeLifetime,
+      afterTotal: afterLifetime,
     );
     final justReachedGoal = !wasGoalReached && isGoalReached;
 
@@ -401,6 +422,41 @@ class PocketPigViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void selectJar(String jarId) {
+    if (_selectedJarId == jarId) {
+      return;
+    }
+    _selectedJarId = jarId;
+    notifyListeners();
+  }
+
+  void renameCurrentJar(String name) {
+    _repository.renameCurrentJar(name);
+    notifyListeners();
+  }
+
+  /// Archives the current piggy bank into [previousJars] and starts a fresh
+  /// active piggy bank, selecting the newly created jar (or keeping history accessible).
+  void archiveCurrentAndStartNew({
+    String? nextName,
+    int? nextGoal,
+  }) {
+    _moodResetTimer?.cancel();
+    _bubbleResetTimer?.cancel();
+    _repository.archiveCurrentAndStartNew(
+      nextName: nextName,
+      nextGoal: nextGoal,
+    );
+    _lastDepositedItem = null;
+    _selectedJarId = _repository.currentJar.id;
+    _petVersion++;
+    _mood = PigMood.happy;
+    _cheerMessage = 'เริ่มออม${_repository.currentJar.name}แล้ว! 🐷✨';
+    _scheduleMoodReset(const Duration(milliseconds: 1800));
+    _scheduleBubbleReset(const Duration(milliseconds: 2400));
+    notifyListeners();
+  }
+
   void setGoal(int newGoal) {
     _repository.setGoal(newGoal);
     notifyListeners();
@@ -410,6 +466,7 @@ class PocketPigViewModel extends ChangeNotifier {
     _moodResetTimer?.cancel();
     _bubbleResetTimer?.cancel();
     _repository.clearAll();
+    _selectedJarId = null;
     _lastDepositedItem = null;
     _cheerMessage = null;
     _hasNewUnlock = false;

@@ -48,7 +48,13 @@ void main() {
 
     expect(find.text('Pocket Pig'), findsOneWidget);
     expect(find.byKey(const Key('total_savings_text')), findsOneWidget);
-    expect(find.byKey(const Key('wardrobe_button')), findsOneWidget);
+    expect(find.byKey(const Key('liquid_glass_nav_bar')), findsOneWidget);
+    expect(find.byKey(const Key('nav_tab_home')), findsOneWidget);
+    expect(find.byKey(const Key('nav_tab_savings')), findsOneWidget);
+    expect(find.byKey(const Key('nav_tab_wardrobe')), findsOneWidget);
+    // Wardrobe & history buttons were moved from the top header into the Liquid Glass bottom bar
+    expect(find.byKey(const Key('wardrobe_button')), findsNothing);
+    expect(find.byKey(const Key('history_button')), findsNothing);
     expect(find.text('฿0'), findsOneWidget);
     expect(find.byType(PiggyBank3D), findsOneWidget);
 
@@ -152,9 +158,9 @@ void main() {
     expect(pigWidget.mood, PigMood.heartEyes);
     expect(pigWidget.cheerMessage, isNotNull);
 
-    // Open history sheet and verify records appear
-    await tester.tap(find.byKey(const Key('history_button')));
-    await tester.pump(const Duration(milliseconds: 400));
+    // Switch to Savings Details tab and verify deposit records appear
+    await tester.tap(find.byKey(const Key('nav_tab_savings')));
+    await tester.pump(const Duration(milliseconds: 320));
     expect(find.text('หยอดแบงค์ ฿100'), findsOneWidget);
     expect(find.text('หยอดเหรียญ ฿10'), findsOneWidget);
 
@@ -192,12 +198,13 @@ void main() {
 
     expect(find.text('฿10,000'), findsOneWidget);
 
-    // 2. Open wardrobe: Silver + accessories should be unlocked, Gold still locked
-    await tester.tap(find.byKey(const Key('wardrobe_button')));
+    // 2. Switch to Wardrobe tab: Silver + accessories unlocked, Gold still locked
+    await tester.tap(find.byKey(const Key('nav_tab_wardrobe')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 320));
 
     // Attempt tapping locked gold skin — should stay pink
+    await tester.ensureVisible(find.byKey(const Key('skin_gold')));
     await tester.tap(find.byKey(const Key('skin_gold')));
     await tester.pump();
     expect(
@@ -206,10 +213,13 @@ void main() {
     );
 
     // Equip unlocked silver skin, flower headwear, and sunglasses eyewear
+    await tester.ensureVisible(find.byKey(const Key('skin_silver')));
     await tester.tap(find.byKey(const Key('skin_silver')));
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('head_flower')));
     await tester.tap(find.byKey(const Key('head_flower')));
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('eye_sunglasses')));
     await tester.tap(find.byKey(const Key('eye_sunglasses')));
     await tester.pump();
 
@@ -218,10 +228,10 @@ void main() {
     expect(equippedPig.customization.headwear, PigHeadwear.flower);
     expect(equippedPig.customization.eyewear, PigEyewear.sunglasses);
 
-    // Close wardrobe sheet
-    Navigator.of(tester.element(find.byKey(const Key('skin_silver')))).pop();
+    // Switch back to Home tab
+    await tester.tap(find.byKey(const Key('nav_tab_home')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 320));
 
     // 3. Deposit another ฿90,000 via cash check -> total ฿100,000 unlocks Gold skin
     await tester.tap(find.byKey(const Key('money_cash_check')));
@@ -241,12 +251,14 @@ void main() {
 
     expect(find.text('฿100,000'), findsOneWidget);
 
-    // Open wardrobe and equip Gold skin + cute glasses
-    await tester.tap(find.byKey(const Key('wardrobe_button')));
+    // Open Wardrobe tab and equip Gold skin + cute glasses
+    await tester.tap(find.byKey(const Key('nav_tab_wardrobe')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.ensureVisible(find.byKey(const Key('skin_gold')));
     await tester.tap(find.byKey(const Key('skin_gold')));
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('eye_cute_glasses')));
     await tester.tap(find.byKey(const Key('eye_cute_glasses')));
     await tester.pump();
 
@@ -275,8 +287,21 @@ void main() {
     expect(find.byKey(const Key('money_note_1000')), findsOneWidget);
     expect(find.byKey(const Key('money_cash_check')), findsOneWidget);
     expect(find.byKey(const Key('music_toggle_button')), findsOneWidget);
-    expect(find.byKey(const Key('wardrobe_button')), findsOneWidget);
-    expect(find.byKey(const Key('history_button')), findsOneWidget);
+    expect(find.byKey(const Key('liquid_glass_nav_bar')), findsOneWidget);
+    expect(find.byKey(const Key('nav_tab_home')), findsOneWidget);
+    expect(find.byKey(const Key('nav_tab_savings')), findsOneWidget);
+    expect(find.byKey(const Key('nav_tab_wardrobe')), findsOneWidget);
+    expect(find.byType(PiggyBank3D), findsOneWidget);
+
+    // Switch through Savings Details and Wardrobe tabs on compact mobile with zero overflow
+    await tester.tap(find.byKey(const Key('nav_tab_savings')));
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.byKey(const Key('savings_details_scroll')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('nav_tab_wardrobe')));
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.byKey(const Key('wardrobe_page_scroll')), findsOneWidget);
     expect(find.byType(PiggyBank3D), findsOneWidget);
   });
 
@@ -598,5 +623,96 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Savings Details tab supports archiving current piggy bank and selecting per-jar details',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    // Deposit ฿100 into Jar #1
+    await tester.tap(find.byKey(const Key('money_note_100')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    // Switch to Savings Details tab
+    await tester.tap(find.byKey(const Key('nav_tab_savings')));
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.byKey(const Key('jar_selector_jar_1')), findsOneWidget);
+    expect(find.byKey(const Key('previous_jars_empty_hint')), findsOneWidget);
+    expect(find.text('หยอดแบงค์ ฿100'), findsOneWidget);
+
+    // Archive Jar #1 and start Jar #2 named "ทริปญี่ปุ่น"
+    await tester.ensureVisible(find.byKey(const Key('archive_jar_button')));
+    await tester.tap(find.byKey(const Key('archive_jar_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    await tester.enterText(
+      find.byKey(const Key('next_jar_name_input')),
+      'ทริปญี่ปุ่น',
+    );
+    await tester.tap(find.byKey(const Key('confirm_archive_jar_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    // Both current Jar #2 ("ทริปญี่ปุ่น") and previous Jar #1 appear in selector
+    expect(find.byKey(const Key('jar_selector_jar_2')), findsOneWidget);
+    expect(find.byKey(const Key('jar_selector_jar_1')), findsOneWidget);
+    expect(find.byKey(const Key('previous_jars_empty_hint')), findsNothing);
+    expect(find.text('สะสมรวม ฿100'), findsOneWidget);
+
+    // Switch to Home tab and deposit ฿50 into Jar #2 ("ทริปญี่ปุ่น")
+    await tester.tap(find.byKey(const Key('nav_tab_home')));
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.tap(find.byKey(const Key('money_note_50')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    // Return to Savings Details tab -> verify lifetime total ฿150 & current Jar #2 has ฿50
+    await tester.tap(find.byKey(const Key('nav_tab_savings')));
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(find.text('สะสมรวม ฿150'), findsOneWidget);
+    expect(find.text('หยอดแบงค์ ฿50'), findsOneWidget);
+    expect(find.text('หยอดแบงค์ ฿100'), findsNothing);
+
+    // Select previous Jar #1 -> verify detail card & deposit list switch to Jar #1 (฿100)
+    await tester.tap(find.byKey(const Key('jar_selector_jar_1')));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('selected_jar_detail_jar_1')), findsOneWidget);
+    expect(find.text('หยอดแบงค์ ฿100'), findsOneWidget);
+    expect(find.text('หยอดแบงค์ ฿50'), findsNothing);
+
+    // Select current Jar #2 again -> switches back to "ทริปญี่ปุ่น" (฿50)
+    await tester.tap(find.byKey(const Key('jar_selector_jar_2')));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('selected_jar_detail_jar_2')), findsOneWidget);
+    expect(find.text('หยอดแบงค์ ฿50'), findsOneWidget);
+
+    // Verify lifetime unlock (flower at ฿100 from Jar #1) is preserved in Wardrobe tab
+    await tester.tap(find.byKey(const Key('nav_tab_wardrobe')));
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.ensureVisible(find.byKey(const Key('head_flower')));
+    await tester.tap(find.byKey(const Key('head_flower')));
+    await tester.pump();
+    expect(
+      tester.widget<PiggyBank3D>(find.byType(PiggyBank3D)).customization.headwear,
+      PigHeadwear.flower,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.pump(const Duration(seconds: 4));
   });
 }

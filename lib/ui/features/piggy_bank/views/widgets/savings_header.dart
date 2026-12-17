@@ -4,33 +4,26 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
 
 /// Minimalist rounded top bar displaying the Pocket Pig identity,
-/// live animated total savings, music toggle, wardrobe customizer, and history trigger.
+/// live animated current-jar total savings, and background music toggle.
+/// Navigation to Savings Details and Wardrobe now lives in the floating
+/// Liquid Glass bottom bar.
 class SavingsHeader extends StatelessWidget {
   const SavingsHeader({
     super.key,
     required this.totalAmount,
-    required this.depositCount,
-    required this.hasNewUnlock,
     required this.isMusicEnabled,
     required this.isCompact,
     required this.onToggleMusic,
-    required this.onOpenWardrobe,
-    required this.onOpenHistory,
   });
 
   final int totalAmount;
-  final int depositCount;
-  final bool hasNewUnlock;
   final bool isMusicEnabled;
   final bool isCompact;
   final VoidCallback onToggleMusic;
-  final VoidCallback onOpenWardrobe;
-  final VoidCallback onOpenHistory;
 
   @override
   Widget build(BuildContext context) {
     final actionSize = isCompact ? 44.0 : 48.0;
-    final buttonGap = isCompact ? 5.0 : 6.0;
 
     return Row(
       children: <Widget>[
@@ -40,7 +33,7 @@ class SavingsHeader extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Container(
               padding: EdgeInsets.symmetric(
-                horizontal: isCompact ? 9 : 16,
+                horizontal: isCompact ? 11 : 16,
                 vertical: isCompact ? 8 : 10,
               ),
               decoration: BoxDecoration(
@@ -62,7 +55,7 @@ class SavingsHeader extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   _MiniSnoutBadge(isCompact: isCompact),
-                  SizedBox(width: isCompact ? 5 : 7),
+                  SizedBox(width: isCompact ? 6 : 7),
                   Flexible(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
@@ -71,7 +64,7 @@ class SavingsHeader extends StatelessWidget {
                         'Pocket Pig',
                         maxLines: 1,
                         style: TextStyle(
-                          fontSize: isCompact ? 13 : 17,
+                          fontSize: isCompact ? 14 : 17,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.3,
                           color: PocketPigColors.textPrimary,
@@ -84,12 +77,12 @@ class SavingsHeader extends StatelessWidget {
             ),
           ),
         ),
-        SizedBox(width: isCompact ? 5 : 8),
+        SizedBox(width: isCompact ? 6 : 10),
 
         // Live animated total savings pill with crisp green savings indicator
         Container(
           padding: EdgeInsets.symmetric(
-            horizontal: isCompact ? 10 : 18,
+            horizontal: isCompact ? 12 : 18,
             vertical: isCompact ? 8 : 10,
           ),
           decoration: BoxDecoration(
@@ -124,7 +117,7 @@ class SavingsHeader extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(width: isCompact ? 5 : 7),
+              SizedBox(width: isCompact ? 6 : 7),
               if (!isCompact) ...<Widget>[
                 const Text(
                   'ยอดออม',
@@ -145,7 +138,7 @@ class SavingsHeader extends StatelessWidget {
                     formatBaht(value.round()),
                     key: const Key('total_savings_text'),
                     style: TextStyle(
-                      fontSize: isCompact ? 13.5 : 19,
+                      fontSize: isCompact ? 14.5 : 19,
                       fontWeight: FontWeight.w900,
                       letterSpacing: -0.4,
                       color: PocketPigColors.textPrimary,
@@ -156,7 +149,7 @@ class SavingsHeader extends StatelessWidget {
             ],
           ),
         ),
-        SizedBox(width: buttonGap),
+        SizedBox(width: isCompact ? 6 : 8),
 
         // Rounded Music toggle button
         _CircleHeaderButton(
@@ -174,40 +167,10 @@ class SavingsHeader extends StatelessWidget {
           backgroundColor: isMusicEnabled
               ? PocketPigColors.surfaceTint
               : PocketPigColors.surfaceGlass,
-          showBadge: false,
-          badgeColor: PocketPigColors.moneyGreen,
           onTap: () {
             HapticFeedback.selectionClick();
             onToggleMusic();
           },
-        ),
-        SizedBox(width: buttonGap),
-
-        // Rounded Wardrobe / Customize piggy button
-        _CircleHeaderButton(
-          buttonKey: const Key('wardrobe_button'),
-          size: actionSize,
-          tooltip: 'แต่งตัวน้องหมู & สีกระปุก',
-          semanticLabel: 'แต่งตัวน้องหมูและเลือกสีกระปุก',
-          icon: Icons.auto_awesome_rounded,
-          iconColor: PocketPigColors.pinkPrimary,
-          showBadge: hasNewUnlock,
-          badgeColor: PocketPigColors.coinYellow,
-          onTap: onOpenWardrobe,
-        ),
-        SizedBox(width: buttonGap),
-
-        // Rounded History & Goal button
-        _CircleHeaderButton(
-          buttonKey: const Key('history_button'),
-          size: actionSize,
-          tooltip: 'ประวัติการออมและเป้าหมาย',
-          semanticLabel: 'ดูประวัติการออมและตั้งเป้าหมาย',
-          icon: Icons.savings_rounded,
-          iconColor: PocketPigColors.pinkDeep,
-          showBadge: depositCount > 0,
-          badgeColor: PocketPigColors.moneyGreen,
-          onTap: onOpenHistory,
         ),
       ],
     );
@@ -222,8 +185,6 @@ class _CircleHeaderButton extends StatelessWidget {
     required this.semanticLabel,
     required this.icon,
     required this.iconColor,
-    required this.showBadge,
-    required this.badgeColor,
     required this.onTap,
     this.backgroundColor = PocketPigColors.surfaceGlass,
   });
@@ -234,8 +195,6 @@ class _CircleHeaderButton extends StatelessWidget {
   final String semanticLabel;
   final IconData icon;
   final Color iconColor;
-  final bool showBadge;
-  final Color badgeColor;
   final VoidCallback onTap;
   final Color backgroundColor;
 
@@ -262,25 +221,8 @@ class _CircleHeaderButton extends StatelessWidget {
             child: SizedBox(
               width: size,
               height: size,
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Icon(icon, color: iconColor, size: 21),
-                  if (showBadge)
-                    Positioned(
-                      top: 7,
-                      right: 7,
-                      child: Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          color: badgeColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.6),
-                        ),
-                      ),
-                    ),
-                ],
+              child: Center(
+                child: Icon(icon, color: iconColor, size: 21),
               ),
             ),
           ),
