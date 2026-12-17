@@ -293,6 +293,14 @@ void main() {
     expect(find.byKey(const Key('nav_tab_wardrobe')), findsOneWidget);
     expect(find.byType(PiggyBank3D), findsOneWidget);
 
+    // Simulate Android soft keyboard opening (bottom viewInset) -> must NOT overflow Home stage
+    tester.view.viewInsets = const FakeViewPadding(bottom: 340);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    tester.view.resetViewInsets();
+    await tester.pump();
+
     // Switch through Savings Details and Wardrobe tabs on compact mobile with zero overflow
     await tester.tap(find.byKey(const Key('nav_tab_savings')));
     await tester.pump(const Duration(milliseconds: 320));

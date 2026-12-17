@@ -314,6 +314,9 @@ class _PocketPigScreenState extends State<PocketPigScreen>
     final navClearance = LiquidGlassNavBar.barHeight + bottomInset + 22.0;
 
     return Scaffold(
+      // Keep the 3D piggy stage & floating Liquid Glass bar stable when the
+      // Android/iOS soft keyboard opens inside modal dialogs (Check/Withdraw/Jar).
+      resizeToAvoidBottomInset: false,
       body: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           final isCompact = constraints.maxWidth < 560;
