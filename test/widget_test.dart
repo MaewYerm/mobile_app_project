@@ -46,7 +46,7 @@ void main() {
     await tester.pumpWidget(const PocketPigApp());
     await tester.pump();
 
-    expect(find.text('Pocket Pig'), findsOneWidget);
+    expect(find.byKey(const Key('pocket_pig_brand_logo')), findsOneWidget);
     expect(find.byKey(const Key('total_savings_text')), findsOneWidget);
     expect(find.byKey(const Key('liquid_glass_nav_bar')), findsOneWidget);
     expect(find.byKey(const Key('nav_tab_home')), findsOneWidget);
@@ -323,7 +323,7 @@ void main() {
 
     expect(fakeMusic.ensurePlayingCalls, 1);
     expect(fakeMusic.isPlaying, isTrue);
-    expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
+    expect(find.byKey(const Key('music_icon_on')), findsOneWidget);
 
     // Toggle music off
     await tester.tap(find.byKey(const Key('music_toggle_button')));
@@ -331,7 +331,7 @@ void main() {
 
     expect(fakeMusic.pauseCalls, 1);
     expect(fakeMusic.isPlaying, isFalse);
-    expect(find.byIcon(Icons.music_off_rounded), findsOneWidget);
+    expect(find.byKey(const Key('music_icon_off')), findsOneWidget);
 
     // Background then foreground while muted should keep music paused
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -346,7 +346,7 @@ void main() {
 
     expect(fakeMusic.ensurePlayingCalls, 2);
     expect(fakeMusic.isPlaying, isTrue);
-    expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
+    expect(find.byKey(const Key('music_icon_on')), findsOneWidget);
 
     // Background pauses music, returning to foreground resumes it
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);

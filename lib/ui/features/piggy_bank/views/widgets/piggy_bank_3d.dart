@@ -8,6 +8,7 @@ import '../../../../../domain/models/money_item.dart';
 import '../../../../../domain/models/pig_customization.dart';
 import '../../../../../domain/models/pig_mood.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
+import 'deposit_pop_badge.dart';
 import 'hand_drawn_fx.dart';
 
 /// Interactive 3D-shaded sculpted piggy bank centerpiece with unlockable
@@ -695,7 +696,7 @@ class _PiggyBank3DState extends State<PiggyBank3D>
 
             // Floating "+฿XX" celebration pop badge rising from the coin slot.
             Positioned(
-              top: stageSize * 0.04,
+              top: stageSize * 0.08,
               child: IgnorePointer(
                 child: AnimatedBuilder(
                   animation: _celebrateController,
@@ -705,58 +706,11 @@ class _PiggyBank3DState extends State<PiggyBank3D>
                         _lastPopAmount <= 0) {
                       return const SizedBox.shrink();
                     }
-                    final opacity = t < 0.18
-                        ? (t / 0.18)
-                        : (t > 0.72 ? (1.0 - (t - 0.72) / 0.28) : 1.0);
-                    final dy = -Curves.easeOutCubic.transform(t) * 44;
-                    final scale = t < 0.22
-                        ? 0.6 + Curves.easeOutBack.transform(t / 0.22) * 0.45
-                        : 1.05 - t * 0.10;
-
-                    return Transform.translate(
-                      offset: Offset(0, dy),
-                      child: Transform.scale(
-                        scale: scale,
-                        child: Opacity(
-                          opacity: opacity.clamp(0.0, 1.0),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _lastPopIsGreenMoney
-                                  ? PocketPigColors.moneyGreen
-                                  : PocketPigColors.coinYellow,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: Colors.white,
-                                width: 2,
-                              ),
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color: (_lastPopIsGreenMoney
-                                          ? PocketPigColors.moneyGreen
-                                          : PocketPigColors.coinYellow)
-                                      .withValues(alpha: 0.36),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
-                            ),
-                            child: Text(
-                              '+${formatBaht(_lastPopAmount)}',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w900,
-                                color: _lastPopIsGreenMoney
-                                    ? Colors.white
-                                    : PocketPigColors.coinInk,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    return DepositPopBadge(
+                      amount: _lastPopAmount,
+                      isGreenMoney: _lastPopIsGreenMoney,
+                      progress: t,
+                      tiltSign: widget.celebrationVersion.isEven ? 1.0 : -1.0,
                     );
                   },
                 ),
@@ -765,7 +719,7 @@ class _PiggyBank3DState extends State<PiggyBank3D>
 
             // Friendly minimalist speech bubble beneath the pig
             Positioned(
-              bottom: -14,
+              bottom: stageSize * 0.05,
               child: IgnorePointer(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 260),

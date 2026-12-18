@@ -336,14 +336,14 @@ class _PocketPigScreenState extends State<PocketPigScreen>
 
           final pigSize = math
               .min(
-                constraints.maxWidth * (isCompact ? 0.52 : 0.34),
-                constraints.maxHeight * (isShort ? 0.25 : 0.31),
+                constraints.maxWidth * (isCompact ? 0.78 : 0.51),
+                constraints.maxHeight * (isShort ? 0.36 : 0.45),
               )
-              .clamp(150.0, 264.0);
+              .clamp(216.0, 396.0);
 
-          // Tuned so neighboring active piggies visibly peek ~35–50px from
-          // both left & right edges beside the centered hero piggy!
-          final viewportFraction = isCompact ? 0.54 : 0.36;
+          // Tuned so neighboring active piggies visibly peek from both left &
+          // right edges beside the 1.5x centered hero piggy!
+          final viewportFraction = isCompact ? 0.74 : 0.46;
           final pageController = _ensurePageController(viewportFraction);
 
           return MouseRegion(
@@ -669,7 +669,7 @@ class _PocketPigScreenState extends State<PocketPigScreen>
           // Multi-Piggy Peeking Carousel (edge-to-edge so neighboring jars peek
           // visibly from the left & right edges beside the main piggy!)
           SizedBox(
-            height: pigSize * 1.0,
+            height: pigSize * 0.78,
             child: PageView.builder(
               key: const Key('piggy_carousel_pageview'),
               controller: pageController,
@@ -694,22 +694,28 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                       page = pageController.page ?? page;
                     }
                     final dist = (page - index).abs().clamp(0.0, 1.0);
-                    final scale = 1.0 - dist * 0.20;
+                    final scale = 1.0 - dist * 0.22;
                     final opacity = (1.0 - dist * 0.22).clamp(0.72, 1.0);
 
                     return Center(
-                      child: Opacity(
-                        opacity: opacity,
-                        child: Transform.scale(
-                          scale: scale,
-                          child: child,
+                      child: OverflowBox(
+                        minWidth: 0,
+                        maxWidth: pigSize,
+                        minHeight: 0,
+                        maxHeight: pigSize,
+                        child: Opacity(
+                          opacity: opacity,
+                          child: Transform.scale(
+                            scale: scale,
+                            child: child,
+                          ),
                         ),
                       ),
                     );
                   },
                   child: isAddSlot
                       ? _AddJarPeekingCard(
-                          size: pigSize * 0.68,
+                          size: (pigSize * 0.46).clamp(112.0, 172.0),
                           onTap: _handleCreateNewActiveJar,
                         )
                       : _buildCarouselPiggyItem(
