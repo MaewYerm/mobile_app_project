@@ -10,10 +10,10 @@ import '../../view_models/pocket_pig_view_model.dart';
 import 'floating_money_item.dart';
 import 'jar_editor_dialog.dart';
 
-/// Full-page Savings Details tab ("รายละเอียดการออม") showing separated
-/// balance vs unlock progress, all active & archived jars selectable one by
-/// one, custom goals, edit/delete for archived jars, category + target-date
-/// daily savings calculations, and filtered Deposit (+) / Withdrawal (-) history.
+/// Full-page Savings Details tab ("รายละเอียดการออม") crafted in Pocket Pig's
+/// Cute & Cozy aesthetic: warm milk-to-blush plush cards, balanced editorial
+/// proportions, adorable miniature piggy avatars, glossy candy progress bars,
+/// tactile spring pills, and clean filtered Deposit (+) / Withdrawal (-) history.
 class SavingsDetailsPage extends StatefulWidget {
   const SavingsDetailsPage({
     super.key,
@@ -59,17 +59,24 @@ class _SavingsDetailsPageState extends State<SavingsDetailsPage> {
     return '$d/$mo/$y';
   }
 
-  Future<void> _showCustomGoalDialog(BuildContext context, PiggyBankJar jar) async {
+  Future<void> _showCustomGoalDialog(
+    BuildContext context,
+    PiggyBankJar jar,
+  ) async {
     final nextGoal = await showDialog<int>(
       context: context,
-      builder: (BuildContext _) => _CustomGoalDialog(initialGoal: jar.goalAmount),
+      builder: (BuildContext _) =>
+          _CustomGoalDialog(initialGoal: jar.goalAmount),
     );
     if (nextGoal != null && nextGoal > 0) {
       widget.viewModel.updateJar(jarId: jar.id, goalAmount: nextGoal);
     }
   }
 
-  Future<void> _showEditJarDialog(BuildContext context, PiggyBankJar jar) async {
+  Future<void> _showEditJarDialog(
+    BuildContext context,
+    PiggyBankJar jar,
+  ) async {
     final result = await JarEditorDialog.show(
       context,
       title: jar.isActive ? 'แก้ไขกระปุกปัจจุบัน' : 'แก้ไขกระปุกที่จัดเก็บแล้ว',
@@ -162,7 +169,6 @@ class _SavingsDetailsPageState extends State<SavingsDetailsPage> {
     BuildContext context,
     PiggyBankJar jar,
   ) async {
-    // Focus this jar if archiving from Savings Details
     if (jar.isActive && jar.id != widget.viewModel.currentJar.id) {
       widget.viewModel.setActiveJarById(jar.id);
     }
@@ -276,292 +282,301 @@ class _SavingsDetailsPageState extends State<SavingsDetailsPage> {
         return SingleChildScrollView(
           key: const Key('savings_details_scroll'),
           physics: const BouncingScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(0, 8, 0, widget.bottomClearance),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // 1. Overview card separating Remaining Balance vs Wardrobe Unlock Progress
-              _LifetimeOverviewCard(
-                lifetimeBalance: vm.lifetimeTotalAmount,
-                unlockProgressTotal: vm.unlockProgressAmount,
-                activeJarsCount: activeJars.length,
-                previousJarsCount: previousJars.length,
-              ),
-              const SizedBox(height: 16),
-
-              // 2. Selectable Piggy Bank Shelf (All Active Jars + All Previous Jars)
-              Row(
+          padding: EdgeInsets.fromLTRB(0, 10, 0, widget.bottomClearance + 8),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 740),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  const Expanded(
-                    child: Text(
-                      'เลือกดูกระปุก (ปัจจุบัน & ก่อนหน้า)',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: PocketPigColors.textPrimary,
-                      ),
+                  // 1. Cozy Overview Hero Card (Balance + Unlock Progress + Jar Counts)
+                  _LifetimeOverviewCard(
+                    lifetimeBalance: vm.lifetimeTotalAmount,
+                    unlockProgressTotal: vm.unlockProgressAmount,
+                    activeJarsCount: activeJars.length,
+                    previousJarsCount: previousJars.length,
+                  ),
+                  const SizedBox(height: 20),
+
+                  // 2. Cute Piggy Shelf Header + Plush Add Jar Pill
+                  _CozySectionHeader(
+                    stickerAsset: 'assets/images/sticker_piggy.png',
+                    title: 'เลือกดูกระปุกของคุณ',
+                    subtitle: 'ปัจจุบัน & คลังกระปุกก่อนหน้า',
+                    trailing: _CozyAddJarPill(
+                      buttonKey: const Key('savings_add_jar_button'),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        widget.onRequestAddJar();
+                      },
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  TextButton.icon(
-                    key: const Key('savings_add_jar_button'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: PocketPigColors.pinkDeep,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: widget.onRequestAddJar,
-                    icon: const Icon(Icons.add_circle_outline_rounded, size: 17),
-                    label: const Text(
-                      'เพิ่มกระปุก',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                      ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 170,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      children: <Widget>[
+                        for (final active in activeJars) ...<Widget>[
+                          _JarSelectorCard(
+                            key: Key('jar_selector_${active.id}'),
+                            jar: active,
+                            isSelected: selectedJar.id == active.id,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              vm.selectJar(active.id);
+                              vm.setActiveJarById(active.id);
+                            },
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        for (final prev in previousJars) ...<Widget>[
+                          _JarSelectorCard(
+                            key: Key('jar_selector_${prev.id}'),
+                            jar: prev,
+                            isSelected: selectedJar.id == prev.id,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              vm.selectJar(prev.id);
+                            },
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        if (previousJars.isEmpty)
+                          _EmptyPreviousJarHintCard(
+                            canArchiveNow: vm.currentJar.records.isNotEmpty,
+                            onArchiveTap: vm.currentJar.records.isNotEmpty
+                                ? () => _showArchiveAndStartNewDialog(
+                                      context,
+                                      vm.currentJar,
+                                    )
+                                : null,
+                          ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 152,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  children: <Widget>[
-                    // All simultaneous Active Jars
-                    for (final active in activeJars) ...<Widget>[
-                      _JarSelectorCard(
-                        key: Key('jar_selector_${active.id}'),
-                        jar: active,
-                        isSelected: selectedJar.id == active.id,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          vm.selectJar(active.id);
-                          vm.setActiveJarById(active.id);
-                        },
+                  const SizedBox(height: 18),
+
+                  // 3. Selected Jar Hero Showcase Card
+                  _SelectedJarHeroCard(
+                    key: Key('selected_jar_detail_${selectedJar.id}'),
+                    jar: selectedJar,
+                    startDateLabel: _formatShortDate(selectedJar.createdAt),
+                    completedDateLabel: selectedJar.completedAt != null
+                        ? _formatShortDate(selectedJar.completedAt!)
+                        : null,
+                    targetDateLabel: selectedJar.targetDate != null
+                        ? _formatThaiDate(selectedJar.targetDate!)
+                        : null,
+                    onEdit: () => _showEditJarDialog(context, selectedJar),
+                    onDelete: canDeleteSelected
+                        ? () => _confirmDeleteJar(context, selectedJar)
+                        : null,
+                  ),
+                  const SizedBox(height: 14),
+
+                  // 4. Money Kind Breakdown Card
+                  _MoneyKindBreakdownCard(jar: selectedJar),
+                  const SizedBox(height: 14),
+
+                  // 5. Active Jar Goal & Management Controls
+                  if (selectedJar.isActive) ...<Widget>[
+                    _ActiveJarControlsCard(
+                      jar: selectedJar,
+                      goalPresets: _goalPresets,
+                      onSelectGoal: (int preset) => vm.updateJar(
+                        jarId: selectedJar.id,
+                        goalAmount: preset,
                       ),
-                      const SizedBox(width: 10),
-                    ],
-
-                    // All Archived Previous Jars (individually selectable, editable, deletable)
-                    for (final prev in previousJars) ...<Widget>[
-                      _JarSelectorCard(
-                        key: Key('jar_selector_${prev.id}'),
-                        jar: prev,
-                        isSelected: selectedJar.id == prev.id,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          vm.selectJar(prev.id);
-                        },
-                      ),
-                      const SizedBox(width: 10),
-                    ],
-
-                    if (previousJars.isEmpty)
-                      _EmptyPreviousJarHintCard(
-                        canArchiveNow: vm.currentJar.records.isNotEmpty,
-                        onArchiveTap: vm.currentJar.records.isNotEmpty
-                            ? () =>
-                                  _showArchiveAndStartNewDialog(
-                                    context,
-                                    vm.currentJar,
-                                  )
-                            : null,
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 3. Detailed Card for the Currently Selected Jar (with Category, Deadline, Edit & Delete!)
-              _SelectedJarHeroCard(
-                key: Key('selected_jar_detail_${selectedJar.id}'),
-                jar: selectedJar,
-                startDateLabel: _formatShortDate(selectedJar.createdAt),
-                completedDateLabel: selectedJar.completedAt != null
-                    ? _formatShortDate(selectedJar.completedAt!)
-                    : null,
-                targetDateLabel: selectedJar.targetDate != null
-                    ? _formatThaiDate(selectedJar.targetDate!)
-                    : null,
-                onEdit: () => _showEditJarDialog(context, selectedJar),
-                onDelete: canDeleteSelected
-                    ? () => _confirmDeleteJar(context, selectedJar)
-                    : null,
-              ),
-              const SizedBox(height: 12),
-
-              // 4. Breakdown by Money Kind + Withdrawals Summary
-              _MoneyKindBreakdownCard(jar: selectedJar),
-              const SizedBox(height: 12),
-
-              // 5. Active Jar Controls (Preset + Custom Goal, Archive, Undo, Reset)
-              if (selectedJar.isActive) ...<Widget>[
-                _ActiveJarControlsCard(
-                  jar: selectedJar,
-                  goalPresets: _goalPresets,
-                  onSelectGoal: (int preset) =>
-                      vm.updateJar(jarId: selectedJar.id, goalAmount: preset),
-                  onCustomGoal: () =>
-                      _showCustomGoalDialog(context, selectedJar),
-                  onArchiveAndStartNew: selectedJar.records.isNotEmpty
-                      ? () =>
-                            _showArchiveAndStartNewDialog(context, selectedJar)
-                      : null,
-                  onUndoLast: selectedJar.records.isNotEmpty
-                      ? () {
-                          vm.setActiveJarById(selectedJar.id);
-                          vm.undoLastDeposit();
-                        }
-                      : null,
-                  onResetAll:
-                      (allJars.length > 1 || selectedJar.records.isNotEmpty)
-                          ? () => _confirmResetAll(context)
+                      onCustomGoal: () =>
+                          _showCustomGoalDialog(context, selectedJar),
+                      onArchiveAndStartNew: selectedJar.records.isNotEmpty
+                          ? () => _showArchiveAndStartNewDialog(
+                                context,
+                                selectedJar,
+                              )
                           : null,
-                ),
-                const SizedBox(height: 14),
-              ],
+                      onUndoLast: selectedJar.records.isNotEmpty
+                          ? () {
+                              HapticFeedback.selectionClick();
+                              vm.setActiveJarById(selectedJar.id);
+                              vm.undoLastDeposit();
+                            }
+                          : null,
+                      onResetAll:
+                          (allJars.length > 1 || selectedJar.records.isNotEmpty)
+                              ? () => _confirmResetAll(context)
+                              : null,
+                    ),
+                    const SizedBox(height: 20),
+                  ] else
+                    const SizedBox(height: 6),
 
-              // 6. Per-Jar Deposit (+) / Withdrawal (-) Filtered History
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      'ประวัติรายการ • ${selectedJar.name}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: PocketPigColors.textPrimary,
+                  // 6. Per-Jar Filtered History Section
+                  _CozySectionHeader(
+                    stickerAsset: 'assets/images/sticker_receipt.png',
+                    title: 'ประวัติรายการ • ${selectedJar.name}',
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 5,
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: PocketPigColors.surfaceTint,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '${filteredRecords.length} รายการ',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: PocketPigColors.pinkDeep,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // Filter chips: ทั้งหมด / เฉพาะฝาก / เฉพาะถอน
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: <Widget>[
-                  _FilterPill(
-                    chipKey: const Key('history_filter_all'),
-                    label: 'ทั้งหมด (${selectedJar.records.length})',
-                    selected: _historyFilter == HistoryFilter.all,
-                    activeColor: PocketPigColors.pinkPrimary,
-                    onTap: () =>
-                        setState(() => _historyFilter = HistoryFilter.all),
-                  ),
-                  _FilterPill(
-                    chipKey: const Key('history_filter_deposits'),
-                    label: 'เฉพาะฝาก (+${selectedJar.depositCount})',
-                    selected: _historyFilter == HistoryFilter.depositsOnly,
-                    activeColor: PocketPigColors.moneyGreen,
-                    onTap: () => setState(
-                      () => _historyFilter = HistoryFilter.depositsOnly,
-                    ),
-                  ),
-                  _FilterPill(
-                    chipKey: const Key('history_filter_withdrawals'),
-                    label: 'เฉพาะถอน (-${selectedJar.withdrawalCount})',
-                    selected: _historyFilter == HistoryFilter.withdrawalsOnly,
-                    activeColor: const Color(0xFFE0484D),
-                    onTap: () => setState(
-                      () => _historyFilter = HistoryFilter.withdrawalsOnly,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-
-              if (filteredRecords.isEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 26,
-                  ),
-                  decoration: BoxDecoration(
-                    color: PocketPigColors.surfaceGlass,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: PocketPigColors.borderSoftPink,
-                      width: 1.3,
-                    ),
-                  ),
-                  child: Column(
-                    children: <Widget>[
-                      Icon(
-                        _historyFilter == HistoryFilter.withdrawalsOnly
-                            ? Icons.check_circle_outline_rounded
-                            : Icons.savings_outlined,
-                        size: 34,
-                        color: _historyFilter == HistoryFilter.withdrawalsOnly
-                            ? PocketPigColors.moneyGreen
-                            : PocketPigColors.pinkPrimary,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        switch (_historyFilter) {
-                          HistoryFilter.all => 'กระปุกนี้ยังไม่มีรายการออมเงิน',
-                          HistoryFilter.depositsOnly =>
-                            'ยังไม่มีรายการฝากในกระปุกนี้',
-                          HistoryFilter.withdrawalsOnly =>
-                            'เยี่ยมมาก! ยังไม่เคยแคะกระปุกนี้เลย 🎉',
-                        },
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: PocketPigColors.textPrimary,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: PocketPigColors.borderSoftPink,
+                          width: 1.3,
                         ),
                       ),
-                    ],
+                      child: Text(
+                        '${filteredRecords.length} รายการ',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: PocketPigColors.pinkDeep,
+                        ),
+                      ),
+                    ),
                   ),
-                )
-              else
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: filteredRecords.length,
-                  separatorBuilder: (BuildContext _, int _) =>
-                      const SizedBox(height: 8),
-                  itemBuilder: (BuildContext context, int index) {
-                    final record = filteredRecords[index];
-                    return TransactionHistoryTile(
-                      record: record,
-                      timestampLabel: _formatDateTime(record.timestamp),
-                    );
-                  },
-                ),
-            ],
+                  const SizedBox(height: 12),
+
+                  // Redesigned Plush 3-Button Comic Filter Bar
+                  LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints box) {
+                      final isNarrow = box.maxWidth < 470;
+                      return Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: <Color>[
+                              Colors.white.withValues(alpha: 0.95),
+                              const Color(0xFFFFF3F9),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: Colors.white, width: 2),
+                          boxShadow: const <BoxShadow>[
+                            BoxShadow(
+                              color: Color(0x18D44B86),
+                              blurRadius: 16,
+                              offset: Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Expanded(
+                                child: _FilterPill(
+                                  chipKey: const Key('history_filter_all'),
+                                  stickerAsset:
+                                      'assets/images/sticker_sparkles.png',
+                                  label: 'ทั้งหมด',
+                                  countBadge: '${selectedJar.records.length}',
+                                  isNarrow: isNarrow,
+                                  selected: _historyFilter == HistoryFilter.all,
+                                  activeGradient: const <Color>[
+                                    Color(0xFFFF95C5),
+                                    PocketPigColors.pinkPrimary,
+                                  ],
+                                  lipColor: PocketPigColors.pinkDeep,
+                                  activeShadowColor:
+                                      PocketPigColors.pinkPrimary,
+                                  inactiveBadgeBg: const Color(0xFFFFEDF5),
+                                  inactiveBadgeFg: PocketPigColors.pinkDeep,
+                                  onTap: () => setState(
+                                    () => _historyFilter = HistoryFilter.all,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: _FilterPill(
+                                  chipKey: const Key('history_filter_deposits'),
+                                  stickerAsset:
+                                      'assets/images/sticker_deposit.png',
+                                  label: 'เฉพาะฝาก',
+                                  countBadge: '+${selectedJar.depositCount}',
+                                  isNarrow: isNarrow,
+                                  selected: _historyFilter ==
+                                      HistoryFilter.depositsOnly,
+                                  activeGradient: const <Color>[
+                                    Color(0xFF56DC9C),
+                                    PocketPigColors.moneyGreen,
+                                  ],
+                                  lipColor: PocketPigColors.moneyGreenDark,
+                                  activeShadowColor: PocketPigColors.moneyGreen,
+                                  inactiveBadgeBg:
+                                      PocketPigColors.moneyGreenSoft,
+                                  inactiveBadgeFg:
+                                      PocketPigColors.moneyGreenDark,
+                                  onTap: () => setState(
+                                    () => _historyFilter =
+                                        HistoryFilter.depositsOnly,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: _FilterPill(
+                                  chipKey:
+                                      const Key('history_filter_withdrawals'),
+                                  stickerAsset:
+                                      'assets/images/sticker_withdraw.png',
+                                  label: 'เฉพาะถอน',
+                                  countBadge: '-${selectedJar.withdrawalCount}',
+                                  isNarrow: isNarrow,
+                                  selected: _historyFilter ==
+                                      HistoryFilter.withdrawalsOnly,
+                                  activeGradient: const <Color>[
+                                    Color(0xFFFF8C96),
+                                    Color(0xFFE0484D),
+                                  ],
+                                  lipColor: const Color(0xFFB83238),
+                                  activeShadowColor: const Color(0xFFE0484D),
+                                  inactiveBadgeBg: const Color(0xFFFFE9E5),
+                                  inactiveBadgeFg: const Color(0xFFD93B42),
+                                  onTap: () => setState(
+                                    () => _historyFilter =
+                                        HistoryFilter.withdrawalsOnly,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 14),
+
+                  if (filteredRecords.isEmpty)
+                    _EmptyHistoryCozyCard(filter: _historyFilter)
+                  else
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: filteredRecords.length,
+                      separatorBuilder: (BuildContext _, int _) =>
+                          const SizedBox(height: 9),
+                      itemBuilder: (BuildContext context, int index) {
+                        final record = filteredRecords[index];
+                        return TransactionHistoryTile(
+                          record: record,
+                          timestampLabel: _formatDateTime(record.timestamp),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -569,45 +584,471 @@ class _SavingsDetailsPageState extends State<SavingsDetailsPage> {
   }
 }
 
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({
-    required this.chipKey,
-    required this.label,
-    required this.selected,
-    required this.activeColor,
+/// Reusable playful spring-press wrapper for inviting cozy buttons & cards.
+class _CozyTapScale extends StatefulWidget {
+  const _CozyTapScale({
+    super.key,
     required this.onTap,
+    required this.child,
+    this.pressedScale = 0.96,
   });
 
-  final Key chipKey;
-  final String label;
-  final bool selected;
-  final Color activeColor;
+  final VoidCallback? onTap;
+  final Widget child;
+  final double pressedScale;
+
+  @override
+  State<_CozyTapScale> createState() => _CozyTapScaleState();
+}
+
+class _CozyTapScaleState extends State<_CozyTapScale> {
+  bool _isPressed = false;
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onTap != null;
+    final scale = !enabled
+        ? 1.0
+        : (_isPressed ? widget.pressedScale : (_isHovered ? 1.02 : 1.0));
+
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: enabled ? (_) => setState(() => _isHovered = true) : null,
+      onExit: enabled ? (_) => setState(() => _isHovered = false) : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: enabled ? (_) => setState(() => _isPressed = true) : null,
+        onTapUp: enabled ? (_) => setState(() => _isPressed = false) : null,
+        onTapCancel: enabled ? () => setState(() => _isPressed = false) : null,
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: scale,
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOutBack,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+class _ComicSticker extends StatelessWidget {
+  const _ComicSticker({required this.asset, required this.size});
+
+  final String asset;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      asset,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+    );
+  }
+}
+
+class _CozySectionHeader extends StatelessWidget {
+  const _CozySectionHeader({
+    required this.stickerAsset,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  final String stickerAsset;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Container(
+          width: 38,
+          height: 38,
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[Color(0xFFFFFEF8), Color(0xFFFFEDF6)],
+            ),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white, width: 1.8),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: PocketPigColors.pinkShadow,
+                blurRadius: 10,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: _ComicSticker(asset: stickerAsset, size: 26),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.2,
+                  color: PocketPigColors.textPrimary,
+                ),
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: PocketPigColors.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (trailing != null) ...<Widget>[
+          const SizedBox(width: 8),
+          trailing!,
+        ],
+      ],
+    );
+  }
+}
+
+class _CozyAddJarPill extends StatelessWidget {
+  const _CozyAddJarPill({required this.buttonKey, required this.onTap});
+
+  final Key buttonKey;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      key: chipKey,
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      selectedColor: activeColor,
-      backgroundColor: PocketPigColors.surfaceGlass,
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
+    return _CozyTapScale(
+      key: buttonKey,
+      onTap: onTap,
+      pressedScale: 0.94,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[Color(0xFFFF8EC0), PocketPigColors.pinkPrimary],
+          ),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.85),
+            width: 1.5,
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: PocketPigColors.pinkPrimary.withValues(alpha: 0.30),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.add_rounded, size: 16, color: Colors.white),
+            SizedBox(width: 4),
+            Text(
+              'เพิ่มกระปุก',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.chipKey,
+    required this.stickerAsset,
+    required this.label,
+    required this.countBadge,
+    required this.isNarrow,
+    required this.selected,
+    required this.activeGradient,
+    required this.lipColor,
+    required this.activeShadowColor,
+    required this.inactiveBadgeBg,
+    required this.inactiveBadgeFg,
+    required this.onTap,
+  });
+
+  final Key chipKey;
+  final String stickerAsset;
+  final String label;
+  final String countBadge;
+  final bool isNarrow;
+  final bool selected;
+  final List<Color> activeGradient;
+  final Color lipColor;
+  final Color activeShadowColor;
+  final Color inactiveBadgeBg;
+  final Color inactiveBadgeFg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final stickerWidget = Container(
+      width: isNarrow ? 30 : 34,
+      height: isNarrow ? 30 : 34,
+      padding: const EdgeInsets.all(3.5),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: selected
+            ? const Color(0xFFFFFDF7)
+            : PocketPigColors.surfaceTint.withValues(alpha: 0.7),
+        border: Border.all(
+          color: selected
+              ? Colors.white
+              : PocketPigColors.borderSoftPink.withValues(alpha: 0.65),
+          width: 1.5,
+        ),
+      ),
+      child: _ComicSticker(
+        asset: stickerAsset,
+        size: isNarrow ? 21 : 24,
+      ),
+    );
+
+    final badgeWidget = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: selected
+            ? Colors.white.withValues(alpha: 0.28)
+            : inactiveBadgeBg,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        countBadge,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: isNarrow ? 11 : 12,
+          fontWeight: FontWeight.w900,
+          color: selected ? Colors.white : inactiveBadgeFg,
+          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+
+    final labelWidget = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: isNarrow ? 12.5 : 14,
+        fontWeight: FontWeight.w900,
+        letterSpacing: -0.1,
         color: selected ? Colors.white : PocketPigColors.textPrimary,
       ),
-      side: BorderSide(
-        color: selected ? activeColor : PocketPigColors.borderSoftPink,
+    );
+
+    return _CozyTapScale(
+      key: chipKey,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      pressedScale: 0.95,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.symmetric(
+          horizontal: isNarrow ? 6 : 13,
+          vertical: isNarrow ? 10 : 12,
+        ),
+        decoration: BoxDecoration(
+          gradient: selected
+              ? LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: activeGradient,
+                )
+              : const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[Color(0xFFFFFFFF), Color(0xFFFFF8FC)],
+                ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected
+                ? Colors.white.withValues(alpha: 0.90)
+                : PocketPigColors.borderSoftPink.withValues(alpha: 0.85),
+            width: selected ? 1.8 : 1.3,
+          ),
+          boxShadow: selected
+              ? <BoxShadow>[
+                  BoxShadow(
+                    color: lipColor.withValues(alpha: 0.40),
+                    blurRadius: 0,
+                    offset: const Offset(0, 3),
+                  ),
+                  BoxShadow(
+                    color: activeShadowColor.withValues(alpha: 0.30),
+                    blurRadius: 12,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : const <BoxShadow>[
+                  BoxShadow(
+                    color: Color(0x0DD44B86),
+                    blurRadius: 5,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+        ),
+        child: isNarrow
+            ? Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      stickerWidget,
+                      const SizedBox(width: 5),
+                      Flexible(child: badgeWidget),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  labelWidget,
+                ],
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  stickerWidget,
+                  const SizedBox(width: 8),
+                  Flexible(child: labelWidget),
+                  const SizedBox(width: 7),
+                  badgeWidget,
+                ],
+              ),
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+    );
+  }
+}
+
+class _EmptyHistoryCozyCard extends StatelessWidget {
+  const _EmptyHistoryCozyCard({required this.filter});
+
+  final HistoryFilter filter;
+
+  @override
+  Widget build(BuildContext context) {
+    final isWithdrawals = filter == HistoryFilter.withdrawalsOnly;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.94),
+            PocketPigColors.surfaceTint.withValues(alpha: 0.85),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: PocketPigColors.borderSoftPink, width: 1.5),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x14D44B86),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        children: <Widget>[
+          Container(
+            width: 60,
+            height: 60,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isWithdrawals
+                  ? PocketPigColors.moneyGreenSoft
+                  : const Color(0xFFFFE9F3),
+              border: Border.all(color: Colors.white, width: 2.5),
+              boxShadow: const <BoxShadow>[
+                BoxShadow(
+                  color: PocketPigColors.pinkShadow,
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: _ComicSticker(
+              asset: isWithdrawals
+                  ? 'assets/images/sticker_sparkles.png'
+                  : 'assets/images/sticker_piggy.png',
+              size: 36,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            switch (filter) {
+              HistoryFilter.all => 'กระปุกนี้ยังไม่มีรายการออมเงิน',
+              HistoryFilter.depositsOnly => 'ยังไม่มีรายการฝากในกระปุกนี้',
+              HistoryFilter.withdrawalsOnly =>
+                'เยี่ยมมาก! ยังไม่เคยแคะกระปุกนี้เลย 🎉',
+            },
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: PocketPigColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isWithdrawals
+                ? 'รักษาความตั้งใจออมแบบนี้ต่อไปนะ!'
+                : 'กลับไปหน้าหลักแล้วลองกดหยอดเหรียญหรือแบงค์ลงกระปุกดูสิ ✨',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: PocketPigColors.textSecondary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
 /// Shared transaction tile used in both [SavingsDetailsPage] and [HistorySheet],
-/// rendering deposits in green/gold (`+฿XX`) and withdrawals in red/orange
+/// rendering deposits in cozy green/gold (`+฿XX`) and withdrawals in soft coral
 /// (`-฿500`) along with the recorded reason tag and short note.
 class TransactionHistoryTile extends StatelessWidget {
   const TransactionHistoryTile({
@@ -632,45 +1073,69 @@ class TransactionHistoryTile extends StatelessWidget {
             MoneyKind.cashCheck => 'หยอดเช็คเงินสด ${item.label}',
           };
 
+    final amountBg = isWithdrawal
+        ? const Color(0xFFFFE6E2)
+        : (item.isCoin
+              ? PocketPigColors.coinYellowSoft
+              : PocketPigColors.moneyGreenSoft);
+    final amountFg = isWithdrawal
+        ? const Color(0xFFD93B42)
+        : (item.isCoin
+              ? PocketPigColors.coinInk
+              : PocketPigColors.moneyGreenDark);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: isWithdrawal
-            ? const Color(0xFFFFF5F3)
-            : PocketPigColors.surfaceGlass,
-        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isWithdrawal
+              ? const <Color>[Color(0xFFFFFAF9), Color(0xFFFFF0EC)]
+              : <Color>[
+                  Colors.white.withValues(alpha: 0.96),
+                  const Color(0xFFFFF8FB),
+                ],
+        ),
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: isWithdrawal
-              ? const Color(0xFFFFC4B8)
-              : PocketPigColors.borderSoftPink.withValues(alpha: 0.78),
+              ? const Color(0xFFFFC7BC)
+              : PocketPigColors.borderSoftPink.withValues(alpha: 0.85),
+          width: 1.35,
         ),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x10D44B86),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: <Widget>[
-          SizedBox(
-            width: 58,
-            height: 36,
-            child: Center(
-              child: isWithdrawal
-                  ? Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFE2DC),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.outbox_rounded,
-                        size: 20,
-                        color: Color(0xFFD94A3D),
-                      ),
-                    )
-                  : MoneyVisual(
-                      item: item,
-                      width: item.isCoin ? 34 : 56,
-                      height: item.isCoin ? 34 : 32,
-                    ),
+          Container(
+            width: 56,
+            height: 44,
+            decoration: BoxDecoration(
+              color: isWithdrawal
+                  ? const Color(0xFFFFE2DC)
+                  : PocketPigColors.surfaceTint,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white, width: 1.6),
             ),
+            alignment: Alignment.center,
+            child: isWithdrawal
+                ? const Icon(
+                    Icons.outbox_rounded,
+                    size: 21,
+                    color: Color(0xFFD94A3D),
+                  )
+                : MoneyVisual(
+                    item: item,
+                    width: item.isCoin ? 32 : 48,
+                    height: item.isCoin ? 32 : 28,
+                  ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -680,6 +1145,7 @@ class TransactionHistoryTile extends StatelessWidget {
                 Text(
                   title,
                   style: TextStyle(
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w800,
                     color: isWithdrawal
                         ? const Color(0xFF9C2720)
@@ -689,42 +1155,70 @@ class TransactionHistoryTile extends StatelessWidget {
                 if (isWithdrawal &&
                     record.note != null &&
                     record.note!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
+                  Container(
+                    margin: const EdgeInsets.only(top: 4, bottom: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEBE6),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                     child: Text(
                       'โน้ต: ${record.note}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
                         color: Color(0xFFB5543E),
                       ),
                     ),
                   ),
-                Text(
-                  timestampLabel,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: PocketPigColors.textMuted,
-                  ),
+                const SizedBox(height: 2),
+                Row(
+                  children: <Widget>[
+                    const Icon(
+                      Icons.schedule_rounded,
+                      size: 11.5,
+                      color: PocketPigColors.textMuted,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      timestampLabel,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: PocketPigColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            isWithdrawal
-                ? '-${formatBaht(record.amount)}'
-                : '+${formatBaht(record.amount)}',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              color: isWithdrawal
-                  ? const Color(0xFFE0484D)
-                  : (item.isCoin
-                        ? PocketPigColors.coinInk
-                        : PocketPigColors.moneyGreen),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: BoxDecoration(
+              color: amountBg,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: amountFg.withValues(alpha: 0.18),
+                width: 1.1,
+              ),
+            ),
+            child: Text(
+              isWithdrawal
+                  ? '-${formatBaht(record.amount)}'
+                  : '+${formatBaht(record.amount)}',
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w900,
+                color: amountFg,
+                fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -749,26 +1243,29 @@ class _LifetimeOverviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
+        gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            Colors.white.withValues(alpha: 0.94),
-            PocketPigColors.surfaceTint,
+            Color(0xFFFFFFFF),
+            Color(0xFFFFF4F9),
+            Color(0xFFFFEAF3),
           ],
         ),
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: PocketPigColors.borderSoftPink,
-          width: 1.4,
-        ),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: Colors.white, width: 2.2),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: PocketPigColors.pinkShadow,
-            blurRadius: 18,
-            offset: Offset(0, 6),
+            blurRadius: 22,
+            offset: Offset(0, 10),
+          ),
+          BoxShadow(
+            color: Color(0x14F26DA4),
+            blurRadius: 6,
+            offset: Offset(0, 2),
           ),
         ],
       ),
@@ -776,7 +1273,35 @@ class _LifetimeOverviewCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
+              Container(
+                width: 48,
+                height: 48,
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: <Color>[Color(0xFFFFFBF0), Color(0xFFFFE5F1)],
+                  ),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: const <BoxShadow>[
+                    BoxShadow(
+                      color: PocketPigColors.pinkShadow,
+                      blurRadius: 10,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Image.asset(
+                  'assets/images/savings_coin_icon.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                ),
+              ),
+              const SizedBox(width: 12),
               const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -794,7 +1319,7 @@ class _LifetimeOverviewCard extends StatelessWidget {
                     Text(
                       'แยกยอดคงเหลือกับยอดปลดล็อกของตกแต่งชัดเจน',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: PocketPigColors.textSecondary,
                       ),
@@ -802,55 +1327,78 @@ class _LifetimeOverviewCard extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 6,
+                  horizontal: 12,
+                  vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: PocketPigColors.moneyGreenSoft,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: PocketPigColors.moneyGreen.withValues(alpha: 0.30),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[Color(0xFFF1FFF7), Color(0xFFD3F8E4)],
                   ),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: Colors.white, width: 1.6),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: PocketPigColors.moneyGreen.withValues(alpha: 0.22),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
                 ),
                 child: Text(
                   'สะสมรวม ${formatBaht(lifetimeBalance)}',
                   key: const Key('lifetime_savings_text'),
                   style: const TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w900,
                     color: PocketPigColors.moneyGreenDark,
+                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 15),
           Row(
             children: <Widget>[
               Expanded(
+                flex: 5,
                 child: _MiniOverviewPill(
                   pillKey: const Key('overview_unlock_progress_text'),
+                  stickerAsset: 'assets/images/sticker_sparkles.png',
                   label: 'ยอดปลดล็อกของแต่ง',
                   value: formatBaht(unlockProgressTotal),
                   color: PocketPigColors.pinkDeep,
+                  tintTop: const Color(0xFFFFFAFC),
+                  tintBottom: const Color(0xFFFFEAF4),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
+                flex: 3,
                 child: _MiniOverviewPill(
+                  stickerAsset: 'assets/images/sticker_piggy.png',
                   label: 'กำลังออม',
                   value: '$activeJarsCount ใบ',
                   color: PocketPigColors.moneyGreenDark,
+                  tintTop: const Color(0xFFF6FFFA),
+                  tintBottom: const Color(0xFFE3FAEE),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
+                flex: 3,
                 child: _MiniOverviewPill(
+                  stickerAsset: 'assets/images/sticker_receipt.png',
                   label: 'ก่อนหน้า',
                   value: '$previousJarsCount ใบ',
-                  color: PocketPigColors.textSecondary,
+                  color: PocketPigColors.coinInk,
+                  tintTop: const Color(0xFFFFFDF6),
+                  tintBottom: const Color(0xFFFFF3D4),
                 ),
               ),
             ],
@@ -864,50 +1412,74 @@ class _LifetimeOverviewCard extends StatelessWidget {
 class _MiniOverviewPill extends StatelessWidget {
   const _MiniOverviewPill({
     this.pillKey,
+    required this.stickerAsset,
     required this.label,
     required this.value,
     required this.color,
+    required this.tintTop,
+    required this.tintBottom,
   });
 
   final Key? pillKey;
+  final String stickerAsset;
   final String label;
   final String value;
   final Color color;
+  final Color tintTop;
+  final Color tintBottom;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: PocketPigColors.borderSoftPink.withValues(alpha: 0.7),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[tintTop, tintBottom],
         ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white, width: 1.5),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x10D44B86),
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: PocketPigColors.textMuted,
-            ),
+          Row(
+            children: <Widget>[
+              _ComicSticker(asset: stickerAsset, size: 17),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: PocketPigColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
             value,
             key: pillKey,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14.5,
               fontWeight: FontWeight.w900,
               color: color,
+              fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -937,134 +1509,149 @@ class _JarSelectorCard extends StatelessWidget {
         ? PocketPigColors.moneyGreenDark
         : PocketPigColors.coinInk;
 
-    return SizedBox(
-      width: 184,
-      child: Material(
-        color: isSelected
-            ? Colors.white
-            : PocketPigColors.surfaceGlass.withValues(alpha: 0.78),
-        borderRadius: BorderRadius.circular(22),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(22),
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            padding: const EdgeInsets.all(11),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: isSelected
-                    ? PocketPigColors.pinkPrimary
-                    : PocketPigColors.borderSoftPink,
-                width: isSelected ? 2.2 : 1.3,
-              ),
-              boxShadow: isSelected
-                  ? const <BoxShadow>[
-                      BoxShadow(
-                        color: PocketPigColors.pinkShadow,
-                        blurRadius: 14,
-                        offset: Offset(0, 6),
-                      ),
+    return _CozyTapScale(
+      onTap: onTap,
+      pressedScale: 0.96,
+      child: SizedBox(
+        width: 194,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isSelected
+                  ? <Color>[
+                      Colors.white,
+                      Color.lerp(Colors.white, jar.skin.swatchLight, 0.28)!,
                     ]
-                  : null,
+                  : <Color>[
+                      Colors.white.withValues(alpha: 0.90),
+                      PocketPigColors.surfaceTint.withValues(alpha: 0.78),
+                    ],
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    _PigSkinDot(skin: jar.skin, size: 22),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
+            borderRadius: BorderRadius.circular(25),
+            border: Border.all(
+              color: isSelected
+                  ? PocketPigColors.pinkPrimary
+                  : PocketPigColors.borderSoftPink,
+              width: isSelected ? 2.4 : 1.4,
+            ),
+            boxShadow: isSelected
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: PocketPigColors.pinkPrimary.withValues(alpha: 0.24),
+                      blurRadius: 16,
+                      offset: const Offset(0, 7),
+                    ),
+                  ]
+                : const <BoxShadow>[
+                    BoxShadow(
+                      color: Color(0x10D44B86),
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  _CutePiggyAvatar(skin: jar.skin, size: 32),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: badgeFg.withValues(alpha: 0.16),
                           ),
-                          decoration: BoxDecoration(
-                            color: badgeBg,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            jar.isActive ? 'กำลังออม' : 'ก่อนหน้า',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: badgeFg,
-                            ),
+                        ),
+                        child: Text(
+                          jar.isActive ? 'กำลังออม' : 'ก่อนหน้า',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: badgeFg,
                           ),
                         ),
                       ),
                     ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${jar.categoryEmoji} ${jar.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w900,
+                  color: PocketPigColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                jar.category,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: PocketPigColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                formatBaht(jar.totalAmount),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.3,
+                  color: jar.isGoalReached
+                      ? PocketPigColors.moneyGreenDark
+                      : PocketPigColors.pinkDeep,
+                  fontFeatures: const <FontFeature>[
+                    FontFeature.tabularFigures(),
                   ],
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  '${jar.categoryEmoji} ${jar.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: PocketPigColors.textPrimary,
-                  ),
-                ),
-                Text(
-                  jar.category,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: PocketPigColors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  formatBaht(jar.totalAmount),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    color: jar.isGoalReached
-                        ? PocketPigColors.moneyGreenDark
-                        : PocketPigColors.pinkDeep,
-                  ),
-                ),
-                const Spacer(),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: jar.progress,
-                          minHeight: 5,
-                          backgroundColor: const Color(0xFFFCE2ED),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            jar.isGoalReached
-                                ? PocketPigColors.moneyGreen
-                                : PocketPigColors.pinkPrimary,
-                          ),
-                        ),
-                      ),
+              ),
+              const Spacer(),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _CozyCandyProgressBar(
+                      progress: jar.progress,
+                      height: 7,
+                      isGoalReached: jar.isGoalReached,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${(jar.progress * 100).round()}%',
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: PocketPigColors.textSecondary,
-                      ),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    '${(jar.progress * 100).round()}%',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: PocketPigColors.textSecondary,
+                      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -1083,68 +1670,86 @@ class _EmptyPreviousJarHintCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 214,
-      child: Material(
-        color: PocketPigColors.surfaceTint.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(22),
-        child: InkWell(
-          key: const Key('previous_jars_empty_hint'),
-          borderRadius: BorderRadius.circular(22),
-          onTap: onArchiveTap,
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: PocketPigColors.borderSoftPink,
-                width: 1.3,
-              ),
+    return _CozyTapScale(
+      key: const Key('previous_jars_empty_hint'),
+      onTap: onArchiveTap,
+      pressedScale: 0.96,
+      child: SizedBox(
+        width: 222,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[
+                Colors.white.withValues(alpha: 0.78),
+                PocketPigColors.surfaceTint.withValues(alpha: 0.85),
+              ],
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Icon(
+            borderRadius: BorderRadius.circular(25),
+            border: Border.all(
+              color: PocketPigColors.borderSoftPink,
+              width: 1.5,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: canArchiveNow
+                          ? PocketPigColors.moneyGreenSoft
+                          : const Color(0xFFFFE5F1),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: Colors.white, width: 1.4),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
                       canArchiveNow
                           ? Icons.add_circle_outline_rounded
                           : Icons.inventory_2_outlined,
-                      size: 18,
-                      color: PocketPigColors.pinkPrimary,
+                      size: 16,
+                      color: canArchiveNow
+                          ? PocketPigColors.moneyGreenDark
+                          : PocketPigColors.pinkPrimary,
                     ),
-                    const SizedBox(width: 6),
-                    const Expanded(
-                      child: Text(
-                        'กระปุกก่อนหน้า (0)',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                          color: PocketPigColors.textPrimary,
-                        ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'กระปุกก่อนหน้า (0)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w900,
+                        color: PocketPigColors.textPrimary,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  canArchiveNow
-                      ? 'กดเพื่อเก็บกระปุกปัจจุบันเข้าคลัง แล้วเริ่มออมกระปุกใบใหม่ได้เลย'
-                      : 'เมื่อหยอดเงินและเก็บกระปุกเพื่อเริ่มใบใหม่ กระปุกเดิมจะมาแสดงที่นี่',
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    height: 1.35,
-                    fontWeight: FontWeight.w600,
-                    color: PocketPigColors.textSecondary,
                   ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                canArchiveNow
+                    ? 'กดเพื่อเก็บกระปุกปัจจุบันเข้าคลัง แล้วเริ่มออมกระปุกใบใหม่ได้เลย ✨'
+                    : 'เมื่อหยอดเงินและเก็บกระปุกเพื่อเริ่มใบใหม่ กระปุกเดิมจะมาแสดงที่นี่',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600,
+                  color: PocketPigColors.textSecondary,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1174,21 +1779,28 @@ class _SelectedJarHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final daysLeft = jar.daysRemaining();
     final perDay = jar.requiredSavingsPerDay();
+    final skinTint = Color.lerp(Colors.white, jar.skin.swatchLight, 0.22)!;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: PocketPigColors.surfaceGlass,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: PocketPigColors.borderSoftPink,
-          width: 1.4,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Colors.white, skinTint],
         ),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: Colors.white, width: 2.2),
         boxShadow: const <BoxShadow>[
           BoxShadow(
             color: PocketPigColors.pinkShadow,
-            blurRadius: 16,
-            offset: Offset(0, 6),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+          BoxShadow(
+            color: Color(0x12D44B86),
+            blurRadius: 5,
+            offset: Offset(0, 2),
           ),
         ],
       ),
@@ -1196,9 +1808,10 @@ class _SelectedJarHeroCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              _PigSkinDot(skin: jar.skin, size: 36),
-              const SizedBox(width: 10),
+              _CutePiggyAvatar(skin: jar.skin, size: 48),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1209,82 +1822,126 @@ class _SelectedJarHeroCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 17,
+                        fontSize: 18.5,
                         fontWeight: FontWeight.w900,
+                        letterSpacing: -0.3,
                         color: PocketPigColors.textPrimary,
                       ),
                     ),
-                    Text(
-                      '${jar.categoryEmoji} ${jar.category} • ${completedDateLabel != null ? 'เก็บ $completedDateLabel' : 'เริ่ม $startDateLabel'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: PocketPigColors.textSecondary,
-                      ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: <Widget>[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: PocketPigColors.surfaceTint,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: PocketPigColors.borderSoftPink,
+                            ),
+                          ),
+                          child: Text(
+                            '${jar.categoryEmoji} ${jar.category}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: PocketPigColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          completedDateLabel != null
+                              ? 'เก็บ $completedDateLabel'
+                              : 'เริ่ม $startDateLabel',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: PocketPigColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 4),
-              // Edit jar button (works for BOTH active and archived jars!)
-              IconButton(
-                key: const Key('edit_jar_button'),
+              const SizedBox(width: 6),
+              _CozyIconPillButton(
+                buttonKey: const Key('edit_jar_button'),
                 tooltip: 'แก้ไขกระปุกนี้',
-                visualDensity: VisualDensity.compact,
-                onPressed: onEdit,
-                icon: const Icon(
-                  Icons.edit_rounded,
-                  size: 19,
-                  color: PocketPigColors.pinkDeep,
-                ),
+                icon: Icons.edit_rounded,
+                iconColor: PocketPigColors.pinkDeep,
+                backgroundColor: const Color(0xFFFFEFF6),
+                borderColor: PocketPigColors.borderSoftPink,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onEdit();
+                },
               ),
-              // Delete jar button (always available for archived jars & extra active jars)
-              if (onDelete != null)
-                IconButton(
-                  key: const Key('delete_jar_button'),
+              if (onDelete != null) ...<Widget>[
+                const SizedBox(width: 7),
+                _CozyIconPillButton(
+                  buttonKey: const Key('delete_jar_button'),
                   tooltip: 'ลบกระปุกนี้',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onDelete,
-                  icon: const Icon(
-                    Icons.delete_outline_rounded,
-                    size: 20,
-                    color: Color(0xFFD94A3D),
-                  ),
+                  icon: Icons.delete_outline_rounded,
+                  iconColor: const Color(0xFFD94A3D),
+                  backgroundColor: const Color(0xFFFFF0EE),
+                  borderColor: const Color(0xFFFFCEC5),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    onDelete!();
+                  },
                 ),
+              ],
             ],
           ),
-          const SizedBox(height: 12),
 
           // Target date & required daily savings pill
           if (targetDateLabel != null &&
               daysLeft != null &&
               perDay != null) ...<Widget>[
+            const SizedBox(height: 14),
             Container(
               key: const Key('selected_jar_deadline_banner'),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: jar.isGoalReached
-                    ? PocketPigColors.moneyGreenSoft
-                    : PocketPigColors.surfaceTint,
-                borderRadius: BorderRadius.circular(14),
+                gradient: LinearGradient(
+                  colors: jar.isGoalReached
+                      ? const <Color>[Color(0xFFF0FFF7), Color(0xFFDCF8EA)]
+                      : const <Color>[Color(0xFFFFF7FB), Color(0xFFFFEAF4)],
+                ),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: jar.isGoalReached
                       ? PocketPigColors.moneyGreen.withValues(alpha: 0.35)
                       : PocketPigColors.borderSoftPink,
+                  width: 1.3,
                 ),
               ),
               child: Row(
                 children: <Widget>[
-                  Icon(
-                    Icons.event_available_rounded,
-                    size: 16,
-                    color: jar.isGoalReached
-                        ? PocketPigColors.moneyGreenDark
-                        : PocketPigColors.pinkDeep,
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.event_available_rounded,
+                      size: 16,
+                      color: jar.isGoalReached
+                          ? PocketPigColors.moneyGreenDark
+                          : PocketPigColors.pinkDeep,
+                    ),
                   ),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 9),
                   Expanded(
                     child: Text(
                       jar.isGoalReached
@@ -1302,103 +1959,251 @@ class _SelectedJarHeroCard extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
           ],
 
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: <Widget>[
-              Text(
-                formatBaht(jar.totalAmount),
-                key: const Key('selected_jar_total_text'),
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.6,
-                  color: PocketPigColors.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '/ เป้าหมาย ${formatBaht(jar.goalAmount)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: PocketPigColors.textSecondary,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: jar.isGoalReached
-                      ? PocketPigColors.moneyGreenSoft
-                      : PocketPigColors.surfaceTint,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${(jar.progress * 100).round()}%',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: jar.isGoalReached
-                        ? PocketPigColors.moneyGreenDark
-                        : PocketPigColors.pinkDeep,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (jar.totalWithdrawals > 0) ...<Widget>[
-            const SizedBox(height: 4),
-            Text(
-              'ฝากสะสม +${formatBaht(jar.totalDeposits)} • แคะออก -${formatBaht(jar.totalWithdrawals)}',
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: PocketPigColors.textSecondary,
+          const SizedBox(height: 16),
+
+          // Plush Hero Balance & Goal Showcase
+          Container(
+            padding: const EdgeInsets.fromLTRB(15, 14, 15, 15),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.84),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: PocketPigColors.borderSoftPink.withValues(alpha: 0.8),
+                width: 1.3,
               ),
             ),
-          ],
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: SizedBox(
-              height: 10,
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  const ColoredBox(color: Color(0xFFFCE2ED)),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween<double>(end: jar.progress),
-                    duration: const Duration(milliseconds: 380),
-                    curve: Curves.easeOutCubic,
-                    builder: (BuildContext _, double value, Widget? _) {
-                      return FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: value.clamp(0.0, 1.0),
-                        child: const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: <Color>[
-                                PocketPigColors.pinkPrimary,
-                                PocketPigColors.moneyGreen,
-                              ],
-                            ),
-                          ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: <Widget>[
+                    Text(
+                      formatBaht(jar.totalAmount),
+                      key: const Key('selected_jar_total_text'),
+                      style: const TextStyle(
+                        fontSize: 31,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.8,
+                        color: PocketPigColors.textPrimary,
+                        fontFeatures: <FontFeature>[
+                          FontFeature.tabularFigures(),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '/ เป้าหมาย ${formatBaht(jar.goalAmount)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: PocketPigColors.textSecondary,
                         ),
-                      );
-                    },
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: jar.isGoalReached
+                              ? const <Color>[
+                                  Color(0xFF4CD495),
+                                  PocketPigColors.moneyGreen,
+                                ]
+                              : const <Color>[
+                                  Color(0xFFFF8FC0),
+                                  PocketPigColors.pinkPrimary,
+                                ],
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: (jar.isGoalReached
+                                    ? PocketPigColors.moneyGreen
+                                    : PocketPigColors.pinkPrimary)
+                                .withValues(alpha: 0.25),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        '${(jar.progress * 100).round()}%',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                          fontFeatures: <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (jar.totalWithdrawals > 0) ...<Widget>[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: PocketPigColors.surfaceTint,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'ฝากสะสม +${formatBaht(jar.totalDeposits)} • แคะออก -${formatBaht(jar.totalWithdrawals)}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: PocketPigColors.textSecondary,
+                      ),
+                    ),
                   ),
                 ],
-              ),
+                const SizedBox(height: 12),
+                _CozyCandyProgressBar(
+                  progress: jar.progress,
+                  height: 13,
+                  isGoalReached: jar.isGoalReached,
+                ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CozyIconPillButton extends StatelessWidget {
+  const _CozyIconPillButton({
+    required this.buttonKey,
+    required this.tooltip,
+    required this.icon,
+    required this.iconColor,
+    required this.backgroundColor,
+    required this.borderColor,
+    required this.onTap,
+  });
+
+  final Key buttonKey;
+  final String tooltip;
+  final IconData icon;
+  final Color iconColor;
+  final Color backgroundColor;
+  final Color borderColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: _CozyTapScale(
+        key: buttonKey,
+        onTap: onTap,
+        pressedScale: 0.90,
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor, width: 1.4),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x12D44B86),
+                blurRadius: 6,
+                offset: Offset(0, 3),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 19, color: iconColor),
+        ),
+      ),
+    );
+  }
+}
+
+/// Glossy plump candy progress bar matching Pocket Pig's 3D plush aesthetic.
+class _CozyCandyProgressBar extends StatelessWidget {
+  const _CozyCandyProgressBar({
+    required this.progress,
+    required this.height,
+    required this.isGoalReached,
+  });
+
+  final double progress;
+  final double height;
+  final bool isGoalReached;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: SizedBox(
+        height: height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            const ColoredBox(color: Color(0xFFFCE2ED)),
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: progress),
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
+              builder: (BuildContext _, double value, Widget? _) {
+                final clamped = value.clamp(0.0, 1.0);
+                if (clamped <= 0.001) return const SizedBox.shrink();
+                return FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: clamped,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      gradient: LinearGradient(
+                        colors: isGoalReached
+                            ? const <Color>[
+                                Color(0xFF56DF9E),
+                                PocketPigColors.moneyGreen,
+                              ]
+                            : const <Color>[
+                                Color(0xFFFF8DC0),
+                                PocketPigColors.pinkPrimary,
+                                PocketPigColors.moneyGreen,
+                              ],
+                      ),
+                    ),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Container(
+                        height: height * 0.36,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 3,
+                          vertical: 1.2,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: Colors.white.withValues(alpha: 0.42),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1417,109 +2222,197 @@ class _MoneyKindBreakdownCard extends StatelessWidget {
     final checkRatio = totalDep > 0 ? jar.cashCheckTotal / totalDep : 0.0;
 
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: PocketPigColors.surfaceGlass,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: PocketPigColors.borderSoftPink,
-          width: 1.3,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.96),
+            const Color(0xFFFFF6FA),
+          ],
         ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x16D44B86),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
             children: <Widget>[
+              Container(
+                width: 34,
+                height: 34,
+                padding: const EdgeInsets.all(4.5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBF0),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white, width: 1.6),
+                  boxShadow: const <BoxShadow>[
+                    BoxShadow(
+                      color: Color(0x18D44B86),
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: const _ComicSticker(
+                  asset: 'assets/images/sticker_coin.png',
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 9),
               const Expanded(
                 child: Text(
                   'สัดส่วนการฝากในกระปุกนี้',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w900,
                     color: PocketPigColors.textPrimary,
                   ),
                 ),
               ),
               if (jar.largestDeposit > 0) ...<Widget>[
                 const SizedBox(width: 8),
-                Text(
-                  'สูงสุด ${formatBaht(jar.largestDeposit)}',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: PocketPigColors.textSecondary,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: PocketPigColors.coinYellowSoft,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: PocketPigColors.coinYellow.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Text(
+                    'สูงสุด ${formatBaht(jar.largestDeposit)}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: PocketPigColors.coinInk,
+                    ),
                   ),
                 ),
               ],
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: SizedBox(
-              height: 8,
-              child: totalDep <= 0
-                  ? const ColoredBox(color: Color(0xFFFCE2ED))
-                  : Row(
-                      children: <Widget>[
-                        if (coinRatio > 0)
-                          Expanded(
-                            flex: (coinRatio * 1000).round().clamp(1, 1000),
-                            child: const ColoredBox(
-                              color: PocketPigColors.coinYellow,
-                            ),
-                          ),
-                        if (noteRatio > 0)
-                          Expanded(
-                            flex: (noteRatio * 1000).round().clamp(1, 1000),
-                            child: const ColoredBox(
-                              color: PocketPigColors.moneyGreen,
-                            ),
-                          ),
-                        if (checkRatio > 0)
-                          Expanded(
-                            flex: (checkRatio * 1000).round().clamp(1, 1000),
-                            child: const ColoredBox(
-                              color: PocketPigColors.pinkPrimary,
-                            ),
-                          ),
-                      ],
+              height: 11,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  totalDep <= 0
+                      ? const ColoredBox(color: Color(0xFFFCE2ED))
+                      : Row(
+                          children: <Widget>[
+                            if (coinRatio > 0)
+                              Expanded(
+                                flex:
+                                    (coinRatio * 1000).round().clamp(1, 1000),
+                                child: const ColoredBox(
+                                  color: PocketPigColors.coinYellow,
+                                ),
+                              ),
+                            if (coinRatio > 0 &&
+                                (noteRatio > 0 || checkRatio > 0))
+                              const SizedBox(
+                                width: 2,
+                                child: ColoredBox(color: Colors.white),
+                              ),
+                            if (noteRatio > 0)
+                              Expanded(
+                                flex:
+                                    (noteRatio * 1000).round().clamp(1, 1000),
+                                child: const ColoredBox(
+                                  color: PocketPigColors.moneyGreen,
+                                ),
+                              ),
+                            if (noteRatio > 0 && checkRatio > 0)
+                              const SizedBox(
+                                width: 2,
+                                child: ColoredBox(color: Colors.white),
+                              ),
+                            if (checkRatio > 0)
+                              Expanded(
+                                flex:
+                                    (checkRatio * 1000).round().clamp(1, 1000),
+                                child: const ColoredBox(
+                                  color: PocketPigColors.pinkPrimary,
+                                ),
+                              ),
+                          ],
+                        ),
+                  // Soft glossy highlight strip
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: Container(
+                      height: 4,
+                      color: Colors.white.withValues(alpha: 0.34),
                     ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _BreakdownStatTile(
-                  dotColor: PocketPigColors.coinYellow,
-                  label: 'เหรียญ',
-                  amount: formatBaht(jar.coinTotal),
-                  countLabel: '${jar.coinCount} ครั้ง',
+          const SizedBox(height: 13),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(
+                  child: _BreakdownStatTile(
+                    stickerAsset: 'assets/images/sticker_coin.png',
+                    dotColor: PocketPigColors.coinYellow,
+                    bgTop: const Color(0xFFFFFEF7),
+                    bgBottom: const Color(0xFFFFF4D6),
+                    accentText: PocketPigColors.coinInk,
+                    label: 'เหรียญ',
+                    amount: formatBaht(jar.coinTotal),
+                    countLabel: '${jar.coinCount} ครั้ง',
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _BreakdownStatTile(
-                  dotColor: PocketPigColors.moneyGreen,
-                  label: 'แบงค์',
-                  amount: formatBaht(jar.banknoteTotal),
-                  countLabel: '${jar.banknoteCount} ครั้ง',
+                const SizedBox(width: 9),
+                Expanded(
+                  child: _BreakdownStatTile(
+                    stickerAsset: 'assets/images/sticker_banknote.png',
+                    dotColor: PocketPigColors.moneyGreen,
+                    bgTop: const Color(0xFFF6FFFA),
+                    bgBottom: const Color(0xFFE1F9EC),
+                    accentText: PocketPigColors.moneyGreenDark,
+                    label: 'แบงค์',
+                    amount: formatBaht(jar.banknoteTotal),
+                    countLabel: '${jar.banknoteCount} ครั้ง',
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _BreakdownStatTile(
-                  dotColor: PocketPigColors.pinkPrimary,
-                  label: 'เช็คเงินสด',
-                  amount: formatBaht(jar.cashCheckTotal),
-                  countLabel: '${jar.cashCheckCount} ครั้ง',
+                const SizedBox(width: 9),
+                Expanded(
+                  child: _BreakdownStatTile(
+                    stickerAsset: 'assets/images/sticker_check.png',
+                    dotColor: PocketPigColors.pinkPrimary,
+                    bgTop: const Color(0xFFFFFAFC),
+                    bgBottom: const Color(0xFFFFE7F3),
+                    accentText: PocketPigColors.pinkDeep,
+                    label: 'เช็คเงินสด (ระบุจำนวนเงิน)',
+                    amount: formatBaht(jar.cashCheckTotal),
+                    countLabel: '${jar.cashCheckCount} ครั้ง',
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -1529,13 +2422,21 @@ class _MoneyKindBreakdownCard extends StatelessWidget {
 
 class _BreakdownStatTile extends StatelessWidget {
   const _BreakdownStatTile({
+    required this.stickerAsset,
     required this.dotColor,
+    required this.bgTop,
+    required this.bgBottom,
+    required this.accentText,
     required this.label,
     required this.amount,
     required this.countLabel,
   });
 
+  final String stickerAsset;
   final Color dotColor;
+  final Color bgTop;
+  final Color bgBottom;
+  final Color accentText;
   final String label;
   final String amount;
   final String countLabel;
@@ -1543,56 +2444,58 @@ class _BreakdownStatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
       decoration: BoxDecoration(
-        color: PocketPigColors.surfaceTint.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[bgTop, bgBottom],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white, width: 1.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
+              _ComicSticker(asset: stickerAsset, size: 20),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
                   label,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: PocketPigColors.textSecondary,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                    color: accentText,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 5),
           Text(
             amount,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 13.5,
+              fontSize: 14.5,
               fontWeight: FontWeight.w900,
               color: PocketPigColors.textPrimary,
+              fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
             ),
           ),
+          const SizedBox(height: 1),
           Text(
             countLabel,
             style: const TextStyle(
               fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: PocketPigColors.textMuted,
+              fontWeight: FontWeight.w700,
+              color: PocketPigColors.textSecondary,
             ),
           ),
         ],
@@ -1625,27 +2528,68 @@ class _ActiveJarControlsCard extends StatelessWidget {
     final isCustomGoal = !goalPresets.contains(jar.goalAmount);
 
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: PocketPigColors.surfaceGlass,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: PocketPigColors.borderSoftPink,
-          width: 1.3,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.96),
+            const Color(0xFFFFF5FA),
+          ],
         ),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x16D44B86),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Text(
-            'ตั้งค่าเป้าหมายกระปุกปัจจุบัน',
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-              color: PocketPigColors.textPrimary,
-            ),
+          Row(
+            children: <Widget>[
+              Container(
+                width: 34,
+                height: 34,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3F8),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white, width: 1.6),
+                  boxShadow: const <BoxShadow>[
+                    BoxShadow(
+                      color: Color(0x18D44B86),
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: const _ComicSticker(
+                  asset: 'assets/images/sticker_target.png',
+                  size: 25,
+                ),
+              ),
+              const SizedBox(width: 9),
+              const Expanded(
+                child: Text(
+                  'ตั้งค่าเป้าหมายกระปุกปัจจุบัน',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w900,
+                    color: PocketPigColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 11),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1671,59 +2615,158 @@ class _ActiveJarControlsCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          Container(
+            height: 1.2,
+            color: PocketPigColors.borderSoftPink.withValues(alpha: 0.55),
+          ),
+          const SizedBox(height: 14),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 9,
+            runSpacing: 9,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: <Widget>[
-              FilledButton.icon(
-                key: const Key('archive_jar_button'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: PocketPigColors.moneyGreen,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                onPressed: onArchiveAndStartNew,
-                icon: const Icon(Icons.inventory_2_rounded, size: 17),
-                label: const Text(
-                  'เก็บกระปุกนี้ & เริ่มใบใหม่',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
+              _CozyActionChipButton(
+                buttonKey: const Key('archive_jar_button'),
+                icon: Icons.inventory_2_rounded,
+                label: 'เก็บกระปุกนี้ & เริ่มใบใหม่',
+                isPrimary: true,
+                gradient: const <Color>[
+                  Color(0xFF4AD492),
+                  PocketPigColors.moneyGreen,
+                ],
+                shadowColor: PocketPigColors.moneyGreen,
+                onTap: onArchiveAndStartNew,
               ),
               if (onUndoLast != null)
-                OutlinedButton.icon(
-                  key: const Key('undo_deposit_button'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: PocketPigColors.pinkDeep,
-                    side: const BorderSide(
-                      color: PocketPigColors.borderSoftPink,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                  onPressed: onUndoLast,
-                  icon: const Icon(Icons.undo_rounded, size: 17),
-                  label: const Text(
-                    'ย้อนกลับ 1 ครั้ง',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
+                _CozyActionChipButton(
+                  buttonKey: const Key('undo_deposit_button'),
+                  icon: Icons.undo_rounded,
+                  label: 'ย้อนกลับ 1 ครั้ง',
+                  isPrimary: false,
+                  foregroundColor: PocketPigColors.pinkDeep,
+                  backgroundColor: const Color(0xFFFFF0F7),
+                  borderColor: PocketPigColors.borderSoftPink,
+                  onTap: onUndoLast,
                 ),
               if (onResetAll != null)
-                TextButton.icon(
-                  key: const Key('reset_all_jars_button'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: PocketPigColors.textSecondary,
+                _CozyActionChipButton(
+                  buttonKey: const Key('reset_all_jars_button'),
+                  icon: Icons.refresh_rounded,
+                  label: 'ล้างทั้งหมด',
+                  isPrimary: false,
+                  foregroundColor: PocketPigColors.textSecondary,
+                  backgroundColor: Colors.white,
+                  borderColor: PocketPigColors.borderSoftPink.withValues(
+                    alpha: 0.75,
                   ),
-                  onPressed: onResetAll,
-                  icon: const Icon(Icons.refresh_rounded, size: 17),
-                  label: const Text('ล้างทั้งหมด'),
+                  onTap: onResetAll,
                 ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CozyActionChipButton extends StatelessWidget {
+  const _CozyActionChipButton({
+    required this.buttonKey,
+    required this.icon,
+    required this.label,
+    required this.isPrimary,
+    required this.onTap,
+    this.gradient,
+    this.shadowColor,
+    this.foregroundColor,
+    this.backgroundColor,
+    this.borderColor,
+  });
+
+  final Key buttonKey;
+  final IconData icon;
+  final String label;
+  final bool isPrimary;
+  final VoidCallback? onTap;
+  final List<Color>? gradient;
+  final Color? shadowColor;
+  final Color? foregroundColor;
+  final Color? backgroundColor;
+  final Color? borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final fg = isPrimary
+        ? (enabled ? Colors.white : PocketPigColors.textMuted)
+        : (foregroundColor ?? PocketPigColors.textPrimary);
+
+    return _CozyTapScale(
+      key: buttonKey,
+      onTap: onTap,
+      pressedScale: 0.95,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 180),
+        opacity: enabled ? 1.0 : 0.55,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+          decoration: BoxDecoration(
+            gradient: isPrimary && enabled && gradient != null
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: gradient!,
+                  )
+                : null,
+            color: isPrimary
+                ? (enabled ? null : const Color(0xFFF3E4EB))
+                : (backgroundColor ?? Colors.white),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isPrimary
+                  ? (enabled
+                        ? Colors.white.withValues(alpha: 0.75)
+                        : PocketPigColors.borderSoftPink)
+                  : (borderColor ?? PocketPigColors.borderSoftPink),
+              width: 1.5,
+            ),
+            boxShadow: isPrimary && enabled && shadowColor != null
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: shadowColor!.withValues(alpha: 0.30),
+                      blurRadius: 12,
+                      offset: const Offset(0, 5),
+                    ),
+                  ]
+                : const <BoxShadow>[
+                    BoxShadow(
+                      color: Color(0x10D44B86),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: 17, color: fg),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1825,33 +2868,154 @@ class _CustomGoalDialogState extends State<_CustomGoalDialog> {
   }
 }
 
-class _PigSkinDot extends StatelessWidget {
-  const _PigSkinDot({required this.skin, required this.size});
+/// Adorable miniature glossy piggy-face avatar rendered in the jar's [PigSkin]
+/// palette (ears + glossy round face + tiny cute snout + nostrils).
+class _CutePiggyAvatar extends StatelessWidget {
+  const _CutePiggyAvatar({required this.skin, required this.size});
 
   final PigSkin skin;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final earSize = size * 0.30;
+    final snoutW = size * 0.44;
+    final snoutH = size * 0.30;
+    final eyeSize = size * 0.11;
+    final nostrilW = size * 0.068;
+    final nostrilH = size * 0.11;
+
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          center: const Alignment(-0.32, -0.35),
-          colors: <Color>[
-            skin.swatchLight,
-            skin.swatchMid,
-            skin.swatchDark,
-          ],
-        ),
-        border: Border.all(color: Colors.white, width: 1.8),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: skin.swatchDark.withValues(alpha: 0.22),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: <Widget>[
+          // Cute left & right ears
+          Positioned(
+            top: 0,
+            left: size * 0.08,
+            child: Transform.rotate(
+              angle: -0.35,
+              child: Container(
+                width: earSize,
+                height: earSize,
+                decoration: BoxDecoration(
+                  color: skin.swatchMid,
+                  borderRadius: BorderRadius.circular(earSize * 0.42),
+                  border: Border.all(color: Colors.white, width: 1.4),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            right: size * 0.08,
+            child: Transform.rotate(
+              angle: 0.35,
+              child: Container(
+                width: earSize,
+                height: earSize,
+                decoration: BoxDecoration(
+                  color: skin.swatchMid,
+                  borderRadius: BorderRadius.circular(earSize * 0.42),
+                  border: Border.all(color: Colors.white, width: 1.4),
+                ),
+              ),
+            ),
+          ),
+          // Glossy round piggy face orb
+          Container(
+            width: size * 0.90,
+            height: size * 0.90,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                center: const Alignment(-0.32, -0.38),
+                colors: <Color>[
+                  skin.swatchLight,
+                  skin.swatchMid,
+                  skin.swatchDark,
+                ],
+              ),
+              border: Border.all(color: Colors.white, width: 2),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: skin.swatchDark.withValues(alpha: 0.25),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                // Tiny glossy eyes
+                Positioned(
+                  top: size * 0.28,
+                  left: size * 0.22,
+                  child: Container(
+                    width: eyeSize,
+                    height: eyeSize,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF421A2E),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: size * 0.28,
+                  right: size * 0.22,
+                  child: Container(
+                    width: eyeSize,
+                    height: eyeSize,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF421A2E),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+                // Cute rounded snout with nostrils
+                Positioned(
+                  bottom: size * 0.16,
+                  child: Container(
+                    width: snoutW,
+                    height: snoutH,
+                    decoration: BoxDecoration(
+                      color: Color.lerp(skin.swatchLight, Colors.white, 0.35),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: skin.swatchDark.withValues(alpha: 0.35),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Container(
+                          width: nostrilW,
+                          height: nostrilH,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF6B2344),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        SizedBox(width: size * 0.08),
+                        Container(
+                          width: nostrilW,
+                          height: nostrilH,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF6B2344),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
