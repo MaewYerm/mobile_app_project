@@ -1768,6 +1768,19 @@ class _PiggyBank3DPainter extends CustomPainter {
       kickOffset: jumpY < -4 ? -0.06 : 0.0,
     );
 
+    // 3.5. Back layer of 3D Headwear (wide back brims, inner crown dome, rear band)
+    // Drawn behind ears & skull so hats genuinely wrap 360° around the piggy's head!
+    if (customization.headwear != PigHeadwear.none) {
+      _paintHeadwearBack(
+        canvas: canvas,
+        headwear: customization.headwear,
+        origin: bodyOrigin,
+        radius: radius,
+        yawAngle: effYaw,
+        pitchAngle: effPitch,
+      );
+    }
+
     // 4. Rounded 3D Floppy Ears (shoot straight up & quiver in shock; flutter with heart-eyes; bend with rubber pull!)
     final baseEarFlap = isJoyful
         ? math.sin(idlePhase * math.pi * 12) * 0.14 + 0.10
@@ -1847,20 +1860,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       pitchAngle: effPitch,
     );
 
-    // 8. 3D Headwear Accessory (flower, ribbon, or mini crown)
-    if (customization.headwear != PigHeadwear.none) {
-      _paintHeadwear(
-        canvas: canvas,
-        headwear: customization.headwear,
-        origin: bodyOrigin,
-        radius: radius,
-        yawAngle: effYaw,
-        pitchAngle: effPitch,
-        earFlap: earFlap,
-      );
-    }
-
-    // 9. Rosy Blush Cheeks
+    // 8. Rosy Blush Cheeks
     _paintCheeks(
       canvas: canvas,
       palette: palette,
@@ -1871,6 +1871,19 @@ class _PiggyBank3DPainter extends CustomPainter {
       isJoyful: isJoyful,
       heartbeat: heartbeat,
     );
+
+    // 9. Front layer of 3D Headwear (wraps snugly around forehead with cast shadow)
+    if (customization.headwear != PigHeadwear.none) {
+      _paintHeadwearFront(
+        canvas: canvas,
+        headwear: customization.headwear,
+        origin: bodyOrigin,
+        radius: radius,
+        yawAngle: effYaw,
+        pitchAngle: effPitch,
+        earFlap: earFlap,
+      );
+    }
 
     // 10–13. True 3D Z-ordered Eyes, Mouth, Snout & Eyewear:
     // - Normally, eyes sit behind the protruding snout and eyewear.
@@ -2604,7 +2617,38 @@ class _PiggyBank3DPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _paintHeadwear({
+  void _paintHeadwearBack({
+    required Canvas canvas,
+    required PigHeadwear headwear,
+    required Offset origin,
+    required double radius,
+    required double yawAngle,
+    required double pitchAngle,
+  }) {
+    PigAccessoriesPainter.paintHeadwearBack(
+      canvas: canvas,
+      headwear: headwear,
+      radius: radius,
+      yawAngle: yawAngle,
+      idlePhase: idlePhase,
+      shockBlend: shockBlend,
+      celebrateT: celebrateT,
+      project: (double x, double y, double z) {
+        final p = _project(
+          x: x,
+          y: y,
+          z: z,
+          yawAngle: yawAngle,
+          pitchAngle: pitchAngle,
+          radius: radius,
+          origin: origin,
+        );
+        return (offset: p.offset, z: p.z, scale: p.scale);
+      },
+    );
+  }
+
+  void _paintHeadwearFront({
     required Canvas canvas,
     required PigHeadwear headwear,
     required Offset origin,
@@ -2613,7 +2657,7 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double pitchAngle,
     required double earFlap,
   }) {
-    PigAccessoriesPainter.paintHeadwear(
+    PigAccessoriesPainter.paintHeadwearFront(
       canvas: canvas,
       headwear: headwear,
       radius: radius,
@@ -2621,6 +2665,7 @@ class _PiggyBank3DPainter extends CustomPainter {
       earFlap: earFlap,
       idlePhase: idlePhase,
       shockBlend: shockBlend,
+      celebrateT: celebrateT,
       project: (double x, double y, double z) {
         final p = _project(
           x: x,
