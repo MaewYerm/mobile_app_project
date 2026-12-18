@@ -10,6 +10,7 @@ import '../../../../../domain/models/pig_mood.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
 import 'deposit_pop_badge.dart';
 import 'hand_drawn_fx.dart';
+import 'pig_accessories_painter.dart';
 
 /// Interactive 3D-shaded sculpted piggy bank centerpiece with unlockable
 /// skins (pink, silver, gold), 3D-projected accessories, cartoon surreal
@@ -2612,250 +2613,27 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double pitchAngle,
     required double earFlap,
   }) {
-    // Accessories bounce slightly upward in cartoon shock!
-    final shockHop = -shockBlend * 0.08;
-    switch (headwear) {
-      case PigHeadwear.none:
-        return;
-      case PigHeadwear.flower:
+    PigAccessoriesPainter.paintHeadwear(
+      canvas: canvas,
+      headwear: headwear,
+      radius: radius,
+      yawAngle: yawAngle,
+      earFlap: earFlap,
+      idlePhase: idlePhase,
+      shockBlend: shockBlend,
+      project: (double x, double y, double z) {
         final p = _project(
-          x: -0.46,
-          y: -0.58 + shockHop,
-          z: 0.38,
+          x: x,
+          y: y,
+          z: z,
           yawAngle: yawAngle,
           pitchAngle: pitchAngle,
           radius: radius,
           origin: origin,
         );
-        final s = radius * 0.24 * p.scale;
-        canvas.save();
-        canvas.translate(p.offset.dx, p.offset.dy);
-        canvas.rotate(-0.26 - earFlap * 0.45);
-
-        for (final angle in const <double>[-0.8, 0.95]) {
-          canvas.save();
-          canvas.rotate(angle);
-          canvas.drawOval(
-            Rect.fromCenter(
-              center: Offset(s * 0.85, 0),
-              width: s * 0.92,
-              height: s * 0.44,
-            ),
-            Paint()..color = const Color(0xFF3DBD7E),
-          );
-          canvas.restore();
-        }
-
-        canvas.drawCircle(
-          const Offset(0, 2.5),
-          s * 0.95,
-          Paint()..color = const Color(0x227D244D),
-        );
-
-        for (var i = 0; i < 5; i++) {
-          final theta = (i * math.pi * 2 / 5) - math.pi / 2;
-          final petalCenter = Offset(
-            math.cos(theta) * s * 0.56,
-            math.sin(theta) * s * 0.56,
-          );
-          final petalRect = Rect.fromCircle(
-            center: petalCenter,
-            radius: s * 0.48,
-          );
-          canvas.drawCircle(
-            petalCenter,
-            s * 0.48,
-            Paint()
-              ..shader = RadialGradient(
-                center: const Alignment(-0.2, -0.2),
-                colors: const <Color>[Color(0xFFFFFFFF), Color(0xFFFFD3E6)],
-              ).createShader(petalRect),
-          );
-        }
-
-        final centerRect = Rect.fromCircle(
-          center: Offset.zero,
-          radius: s * 0.42,
-        );
-        canvas.drawCircle(
-          Offset.zero,
-          s * 0.42,
-          Paint()
-            ..shader = const RadialGradient(
-              center: Alignment(-0.3, -0.3),
-              colors: <Color>[Color(0xFFFFF6C2), Color(0xFFF3B834)],
-            ).createShader(centerRect),
-        );
-        canvas.drawCircle(
-          Offset(-s * 0.12, -s * 0.12),
-          s * 0.12,
-          Paint()..color = Colors.white.withValues(alpha: 0.72),
-        );
-        canvas.restore();
-
-      case PigHeadwear.ribbon:
-        final p = _project(
-          x: 0.46,
-          y: -0.58 + shockHop,
-          z: 0.38,
-          yawAngle: yawAngle,
-          pitchAngle: pitchAngle,
-          radius: radius,
-          origin: origin,
-        );
-        final s = radius * 0.25 * p.scale;
-        canvas.save();
-        canvas.translate(p.offset.dx, p.offset.dy);
-        canvas.rotate(0.32 + earFlap * 0.45);
-
-        for (final sign in const <double>[-1.0, 1.0]) {
-          final tail = Path()
-            ..moveTo(0, s * 0.1)
-            ..quadraticBezierTo(
-              sign * s * 0.35,
-              s * 0.55,
-              sign * s * 0.55,
-              s * 0.95,
-            )
-            ..lineTo(sign * s * 0.22, s * 0.85)
-            ..close();
-          canvas.drawPath(tail, Paint()..color = const Color(0xFFD63E7D));
-        }
-
-        for (final sign in const <double>[-1.0, 1.0]) {
-          final loopPath = Path()
-            ..moveTo(0, 0)
-            ..cubicTo(
-              sign * s * 0.65,
-              -s * 0.85,
-              sign * s * 1.45,
-              -s * 0.45,
-              sign * s * 1.15,
-              s * 0.25,
-            )
-            ..cubicTo(
-              sign * s * 0.95,
-              s * 0.68,
-              sign * s * 0.35,
-              s * 0.35,
-              0,
-              s * 0.12,
-            )
-            ..close();
-          canvas.drawPath(
-            loopPath,
-            Paint()
-              ..shader = RadialGradient(
-                center: Alignment(sign * 0.2, -0.3),
-                colors: const <Color>[Color(0xFFFFA5CA), Color(0xFFE04584)],
-              ).createShader(loopPath.getBounds()),
-          );
-          canvas.drawOval(
-            Rect.fromCenter(
-              center: Offset(sign * s * 0.62, -s * 0.22),
-              width: s * 0.40,
-              height: s * 0.16,
-            ),
-            Paint()..color = Colors.white.withValues(alpha: 0.46),
-          );
-        }
-
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(0, s * 0.05),
-            width: s * 0.54,
-            height: s * 0.48,
-          ),
-          Paint()..color = const Color(0xFFF25C99),
-        );
-        canvas.drawCircle(
-          Offset(-s * 0.08, -s * 0.05),
-          s * 0.10,
-          Paint()..color = Colors.white.withValues(alpha: 0.55),
-        );
-        canvas.restore();
-
-      case PigHeadwear.crown:
-        final p = _project(
-          x: -0.36,
-          y: -0.74 + shockHop * 1.3,
-          z: 0.30,
-          yawAngle: yawAngle,
-          pitchAngle: pitchAngle,
-          radius: radius,
-          origin: origin,
-        );
-        final s = radius * 0.25 * p.scale;
-        canvas.save();
-        canvas.translate(p.offset.dx, p.offset.dy);
-        canvas.rotate(-0.26 - yawAngle * 0.12 - shockBlend * 0.16);
-
-        final crownPath = Path()
-          ..moveTo(-s * 0.92, s * 0.42)
-          ..lineTo(-s * 1.08, -s * 0.46)
-          ..lineTo(-s * 0.40, -s * 0.04)
-          ..lineTo(0, -s * 0.72)
-          ..lineTo(s * 0.40, -s * 0.04)
-          ..lineTo(s * 1.08, -s * 0.46)
-          ..lineTo(s * 0.92, s * 0.42)
-          ..quadraticBezierTo(0, s * 0.62, -s * 0.92, s * 0.42)
-          ..close();
-
-        canvas.drawPath(
-          crownPath.shift(const Offset(0, 2.5)),
-          Paint()..color = const Color(0x2A7A4204),
-        );
-        canvas.drawPath(
-          crownPath,
-          Paint()
-            ..shader = const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: <Color>[
-                Color(0xFFFFF8C4),
-                Color(0xFFFFD14D),
-                Color(0xFFD68D12),
-              ],
-            ).createShader(crownPath.getBounds()),
-        );
-        canvas.drawPath(
-          crownPath,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.4
-            ..strokeJoin = StrokeJoin.round
-            ..color = Colors.white.withValues(alpha: 0.65),
-        );
-
-        for (final tip in <Offset>[
-          Offset(-s * 1.08, -s * 0.50),
-          Offset(0, -s * 0.78),
-          Offset(s * 1.08, -s * 0.50),
-        ]) {
-          canvas.drawCircle(
-            tip,
-            s * 0.16,
-            Paint()..color = const Color(0xFFFFF2AD),
-          );
-          canvas.drawCircle(
-            tip.translate(-s * 0.04, -s * 0.04),
-            s * 0.06,
-            Paint()..color = Colors.white,
-          );
-        }
-
-        canvas.drawCircle(
-          Offset(0, s * 0.18),
-          s * 0.18,
-          Paint()..color = PocketPigColors.pinkPrimary,
-        );
-        canvas.drawCircle(
-          Offset(-s * 0.05, s * 0.12),
-          s * 0.06,
-          Paint()..color = Colors.white.withValues(alpha: 0.85),
-        );
-        canvas.restore();
-    }
+        return (offset: p.offset, z: p.z, scale: p.scale);
+      },
+    );
   }
 
   void _paintEyewear({
@@ -2866,219 +2644,29 @@ class _PiggyBank3DPainter extends CustomPainter {
     required double yawAngle,
     required double pitchAngle,
   }) {
-    // Surreal cartoon eyewear reactions:
-    // - In shockedRich: glasses pop UP onto the forehead & tilt in disbelief!
-    // - In fireBlaze: glasses lift slightly so the blazing fire eyes roar clear!
-    // - In heartEyes (sunglasses): slide slightly down so piggy peeks over shades with heart eyes!
-    final yOffset = -0.32 * shockBlend -
-        0.18 * fireBlend +
-        (eyewear == PigEyewear.sunglasses ? 0.15 * heartBlend : 0.0);
-    final tiltAngle =
-        shockBlend * (0.12 + math.sin(shockClock * 20.0) * 0.05) +
-        fireBlend * 0.05 -
-        heartBlend * 0.04;
-
-    final leftP = _project(
-      x: -0.36,
-      y: -0.15 + yOffset,
-      z: 0.77,
-      yawAngle: yawAngle,
-      pitchAngle: pitchAngle,
+    PigAccessoriesPainter.paintEyewear(
+      canvas: canvas,
+      eyewear: eyewear,
+      skin: customization.skin,
       radius: radius,
-      origin: origin,
+      idlePhase: idlePhase,
+      shockBlend: shockBlend,
+      shockClock: shockClock,
+      fireBlend: fireBlend,
+      heartBlend: heartBlend,
+      project: (double x, double y, double z) {
+        final p = _project(
+          x: x,
+          y: y,
+          z: z,
+          yawAngle: yawAngle,
+          pitchAngle: pitchAngle,
+          radius: radius,
+          origin: origin,
+        );
+        return (offset: p.offset, z: p.z, scale: p.scale);
+      },
     );
-    final rightP = _project(
-      x: 0.36,
-      y: -0.15 + yOffset,
-      z: 0.77,
-      yawAngle: yawAngle,
-      pitchAngle: pitchAngle,
-      radius: radius,
-      origin: origin,
-    );
-    final midOffset = Offset(
-      (leftP.offset.dx + rightP.offset.dx) / 2,
-      (leftP.offset.dy + rightP.offset.dy) / 2,
-    );
-    final avgScale = (leftP.scale + rightP.scale) / 2;
-
-    canvas.save();
-    canvas.translate(midOffset.dx, midOffset.dy);
-    canvas.rotate(tiltAngle);
-    canvas.translate(-midOffset.dx, -midOffset.dy);
-
-    switch (eyewear) {
-      case PigEyewear.none:
-        break;
-      case PigEyewear.cuteGlasses:
-        final lensR = radius * 0.22 * avgScale;
-        final frameColor = customization.skin == PigSkin.gold
-            ? const Color(0xFF6B3C08)
-            : const Color(0xFF8C365C);
-        final frameStroke = (radius * 0.032).clamp(2.4, 3.8);
-
-        final bridge = Path()
-          ..moveTo(leftP.offset.dx + lensR * 0.92, leftP.offset.dy - lensR * 0.06)
-          ..quadraticBezierTo(
-            midOffset.dx,
-            midOffset.dy - lensR * 0.36,
-            rightP.offset.dx - lensR * 0.92,
-            rightP.offset.dy - lensR * 0.06,
-          );
-        canvas.drawPath(
-          bridge,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = frameStroke
-            ..strokeCap = StrokeCap.round
-            ..color = frameColor,
-        );
-
-        canvas.drawLine(
-          leftP.offset.translate(-lensR * 0.96, -lensR * 0.08),
-          leftP.offset.translate(-lensR * 1.42, -lensR * 0.18),
-          Paint()
-            ..strokeWidth = frameStroke * 0.9
-            ..strokeCap = StrokeCap.round
-            ..color = frameColor,
-        );
-        canvas.drawLine(
-          rightP.offset.translate(lensR * 0.96, -lensR * 0.08),
-          rightP.offset.translate(lensR * 1.42, -lensR * 0.18),
-          Paint()
-            ..strokeWidth = frameStroke * 0.9
-            ..strokeCap = StrokeCap.round
-            ..color = frameColor,
-        );
-
-        for (final center in <Offset>[leftP.offset, rightP.offset]) {
-          final lensRect = Rect.fromCircle(center: center, radius: lensR);
-          canvas.drawCircle(
-            center,
-            lensR,
-            Paint()..color = Colors.white.withValues(alpha: 0.24),
-          );
-
-          canvas.save();
-          canvas.clipPath(Path()..addOval(lensRect));
-          canvas.drawLine(
-            center.translate(-lensR * 0.58, -lensR * 0.65),
-            center.translate(lensR * 0.15, lensR * 0.72),
-            Paint()
-              ..strokeWidth = lensR * 0.24
-              ..color = Colors.white.withValues(alpha: 0.42),
-          );
-          canvas.restore();
-
-          canvas.drawCircle(
-            center,
-            lensR,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = frameStroke
-              ..color = frameColor,
-          );
-          canvas.drawCircle(
-            center,
-            lensR - frameStroke * 0.42,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.0
-              ..color = Colors.white.withValues(alpha: 0.55),
-          );
-        }
-
-      case PigEyewear.sunglasses:
-        final lensW = radius * 0.48 * avgScale;
-        final lensH = radius * 0.36 * avgScale;
-        final frameStroke = (radius * 0.038).clamp(3.0, 4.6);
-        final frameColor = customization.skin == PigSkin.gold
-            ? const Color(0xFF472504)
-            : const Color(0xFF4F1D36);
-
-        canvas.drawLine(
-          leftP.offset.translate(lensW * 0.42, -lensH * 0.24),
-          rightP.offset.translate(-lensW * 0.42, -lensH * 0.24),
-          Paint()
-            ..strokeWidth = frameStroke * 1.05
-            ..strokeCap = StrokeCap.round
-            ..color = frameColor,
-        );
-        canvas.drawLine(
-          leftP.offset.translate(-lensW * 0.46, -lensH * 0.22),
-          leftP.offset.translate(-lensW * 0.74, -lensH * 0.30),
-          Paint()
-            ..strokeWidth = frameStroke
-            ..strokeCap = StrokeCap.round
-            ..color = frameColor,
-        );
-        canvas.drawLine(
-          rightP.offset.translate(lensW * 0.46, -lensH * 0.22),
-          rightP.offset.translate(lensW * 0.74, -lensH * 0.30),
-          Paint()
-            ..strokeWidth = frameStroke
-            ..strokeCap = StrokeCap.round
-            ..color = frameColor,
-        );
-
-        for (final center in <Offset>[leftP.offset, rightP.offset]) {
-          final rect = Rect.fromCenter(
-            center: center,
-            width: lensW,
-            height: lensH,
-          );
-          final rRect = RRect.fromRectAndCorners(
-            rect,
-            topLeft: Radius.circular(lensH * 0.34),
-            topRight: Radius.circular(lensH * 0.34),
-            bottomLeft: Radius.circular(lensH * 0.56),
-            bottomRight: Radius.circular(lensH * 0.56),
-          );
-
-          canvas.drawRRect(
-            rRect.shift(const Offset(0, 2.5)),
-            Paint()..color = const Color(0x28361023),
-          );
-
-          canvas.drawRRect(
-            rRect,
-            Paint()
-              ..shader = const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[Color(0xFF4B253A), Color(0xFF1F0C17)],
-              ).createShader(rect),
-          );
-
-          canvas.save();
-          canvas.clipRRect(rRect);
-          canvas.drawLine(
-            center.translate(-lensW * 0.32, -lensH * 0.55),
-            center.translate(-lensW * 0.04, lensH * 0.55),
-            Paint()
-              ..strokeWidth = lensW * 0.14
-              ..color = Colors.white.withValues(alpha: 0.36),
-          );
-          canvas.drawLine(
-            center.translate(-lensW * 0.06, -lensH * 0.55),
-            center.translate(lensW * 0.16, lensH * 0.55),
-            Paint()
-              ..strokeWidth = lensW * 0.06
-              ..color = Colors.white.withValues(alpha: 0.28),
-          );
-          canvas.restore();
-
-          canvas.drawRRect(
-            rRect,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = frameStroke
-              ..color = frameColor,
-          );
-        }
-    }
-
-    canvas.restore();
   }
 
   void _paintCheeks({

@@ -1050,4 +1050,108 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(seconds: 4));
   });
+
+  testWidgets(
+      'Wardrobe provides 10 headwear & 10 eyewear across cute/cool/fantasy styles and renders every item cleanly on 3D piggy',
+      (WidgetTester tester) async {
+    // Verify exact counts (10 wearable items + none each) & all 3 themes covered
+    final wearableHeadwear = PigHeadwear.values
+        .where((PigHeadwear h) => h != PigHeadwear.none)
+        .toList();
+    final wearableEyewear = PigEyewear.values
+        .where((PigEyewear e) => e != PigEyewear.none)
+        .toList();
+    expect(wearableHeadwear.length, 10);
+    expect(wearableEyewear.length, 10);
+    for (final style in AccessoryStyle.values) {
+      expect(
+        wearableHeadwear.where((PigHeadwear h) => h.style == style).length,
+        greaterThanOrEqualTo(3),
+      );
+      expect(
+        wearableEyewear.where((PigEyewear e) => e.style == style).length,
+        greaterThanOrEqualTo(3),
+      );
+    }
+
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      PocketPigApp(musicService: _FakeBackgroundMusicService()),
+    );
+    await tester.pump();
+
+    // Deposit ฿30,000 via cash check to unlock all 10 headwear & 10 eyewear
+    await tester.tap(find.byKey(const Key('money_cash_check')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.enterText(
+      find.byKey(const Key('cash_check_amount_input')),
+      '30000',
+    );
+    await tester.tap(find.byKey(const Key('cash_check_submit_button')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1700));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+
+    // Open Wardrobe tab
+    await tester.tap(find.byKey(const Key('nav_tab_wardrobe')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    // Exercise style filter pills (Fantasy -> Cool -> Cute -> All)
+    await tester.ensureVisible(
+      find.byKey(const Key('wardrobe_filter_style_fantasy')),
+    );
+    await tester.tap(find.byKey(const Key('wardrobe_filter_style_fantasy')));
+    await tester.pump();
+    expect(find.byKey(const Key('head_wizard_hat')), findsOneWidget);
+    expect(find.byKey(const Key('head_flower')), findsNothing);
+    expect(find.byKey(const Key('eye_cyber_visor')), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('wardrobe_filter_all')),
+    );
+    await tester.tap(find.byKey(const Key('wardrobe_filter_all')));
+    await tester.pump();
+
+    // Equip and render ALL 10 headwear items on the 3D piggy preview
+    for (final head in wearableHeadwear) {
+      await tester.ensureVisible(find.byKey(Key(head.id)));
+      await tester.tap(find.byKey(Key(head.id)));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(
+        tester
+            .widget<PiggyBank3D>(
+              find.byKey(const Key('wardrobe_preview_piggy_3d')),
+            )
+            .customization
+            .headwear,
+        head,
+      );
+    }
+
+    // Equip and render ALL 10 eyewear items on the 3D piggy preview
+    for (final eye in wearableEyewear) {
+      await tester.ensureVisible(find.byKey(Key(eye.id)));
+      await tester.tap(find.byKey(Key(eye.id)));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(
+        tester
+            .widget<PiggyBank3D>(
+              find.byKey(const Key('wardrobe_preview_piggy_3d')),
+            )
+            .customization
+            .eyewear,
+        eye,
+      );
+    }
+
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 6));
+  });
 }

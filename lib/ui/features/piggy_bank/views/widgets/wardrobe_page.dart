@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../domain/models/pig_customization.dart';
 import '../../../../core/theme/pocket_pig_theme.dart';
+import '../../../../core/widgets/cozy_dialog_components.dart';
 import '../../view_models/pocket_pig_view_model.dart';
 import 'piggy_bank_3d.dart';
 
@@ -28,6 +29,7 @@ class WardrobePage extends StatefulWidget {
 
 class _WardrobePageState extends State<WardrobePage> {
   final GlobalKey _previewSlotKey = GlobalKey();
+  AccessoryStyle? _selectedStyleFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +41,18 @@ class _WardrobePageState extends State<WardrobePage> {
         final unlockTotal = vm.unlockProgressAmount;
         final freePastels = PigSkin.freePastelSkins;
         final specialSkins = PigSkin.specialUnlockSkins;
+        final filteredHeadwear = PigHeadwear.values.where((PigHeadwear h) {
+          if (_selectedStyleFilter == null || h == PigHeadwear.none) {
+            return true;
+          }
+          return h.style == _selectedStyleFilter;
+        }).toList(growable: false);
+        final filteredEyewear = PigEyewear.values.where((PigEyewear e) {
+          if (_selectedStyleFilter == null || e == PigEyewear.none) {
+            return true;
+          }
+          return e.style == _selectedStyleFilter;
+        }).toList(growable: false);
 
         return LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
@@ -227,13 +241,62 @@ class _WardrobePageState extends State<WardrobePage> {
                   ),
                   const SizedBox(height: 18),
 
-                  // 4. Headwear (None / Flower / Ribbon / Mini Crown)
-                  const _WardrobeSectionTitle(title: 'ของตกแต่งหัว'),
+                  // 4. Style Filter Bar for Accessories (All / Cute / Cool / Fantasy)
+                  const _WardrobeSectionTitle(
+                    title: 'เลือกสไตล์ของแต่งตัว',
+                    subtitle: 'น่ารัก • เท่ • แฟนตาซี',
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      CozySelectPill(
+                        pillKey: const Key('wardrobe_filter_all'),
+                        emoji: '🎨',
+                        label: 'ทั้งหมด',
+                        selected: _selectedStyleFilter == null,
+                        onTap: () =>
+                            setState(() => _selectedStyleFilter = null),
+                      ),
+                      for (final style in AccessoryStyle.values)
+                        CozySelectPill(
+                          pillKey: Key('wardrobe_filter_${style.id}'),
+                          emoji: style.emoji,
+                          label: style.label,
+                          selected: _selectedStyleFilter == style,
+                          selectedGradient: switch (style) {
+                            AccessoryStyle.cute => const <Color>[
+                              Color(0xFFFF8EC0),
+                              PocketPigColors.pinkPrimary,
+                            ],
+                            AccessoryStyle.cool => const <Color>[
+                              Color(0xFF56B8FF),
+                              Color(0xFF2B7CE9),
+                            ],
+                            AccessoryStyle.fantasy => const <Color>[
+                              Color(0xFFA78BFA),
+                              Color(0xFF7C3AED),
+                            ],
+                          },
+                          onTap: () =>
+                              setState(() => _selectedStyleFilter = style),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+
+                  // 5. Headwear (10 Styles + None)
+                  _WardrobeSectionTitle(
+                    title: 'ของตกแต่งหัว',
+                    subtitle:
+                        '${PigHeadwear.values.length - 1} แบบ • ปลดล็อก ${PigHeadwear.values.where((PigHeadwear h) => h != PigHeadwear.none && vm.isHeadwearUnlocked(h)).length}/${PigHeadwear.values.length - 1}',
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
-                    children: PigHeadwear.values
+                    children: filteredHeadwear
                         .map((PigHeadwear headwear) {
                           final unlocked = vm.isHeadwearUnlocked(headwear);
                           final selected = current.headwear == headwear;
@@ -241,6 +304,7 @@ class _WardrobePageState extends State<WardrobePage> {
                             key: Key(headwear.id),
                             emoji: headwear.badgeEmoji,
                             label: headwear.label,
+                            style: headwear.style,
                             unlockAmount: headwear.unlockAmount,
                             unlocked: unlocked,
                             selected: selected,
@@ -256,13 +320,17 @@ class _WardrobePageState extends State<WardrobePage> {
                   ),
                   const SizedBox(height: 18),
 
-                  // 5. Eyewear (None / Cute Glasses / Sunglasses)
-                  const _WardrobeSectionTitle(title: 'แว่นตา'),
+                  // 6. Eyewear (10 Styles + None)
+                  _WardrobeSectionTitle(
+                    title: 'แว่นตา',
+                    subtitle:
+                        '${PigEyewear.values.length - 1} แบบ • ปลดล็อก ${PigEyewear.values.where((PigEyewear e) => e != PigEyewear.none && vm.isEyewearUnlocked(e)).length}/${PigEyewear.values.length - 1}',
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
-                    children: PigEyewear.values
+                    children: filteredEyewear
                         .map((PigEyewear eyewear) {
                           final unlocked = vm.isEyewearUnlocked(eyewear);
                           final selected = current.eyewear == eyewear;
@@ -270,6 +338,7 @@ class _WardrobePageState extends State<WardrobePage> {
                             key: Key(eyewear.id),
                             emoji: eyewear.badgeEmoji,
                             label: eyewear.label,
+                            style: eyewear.style,
                             unlockAmount: eyewear.unlockAmount,
                             unlocked: unlocked,
                             selected: selected,
@@ -400,12 +469,16 @@ class _WardrobeSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: <Widget>[
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w800,
-            color: PocketPigColors.textPrimary,
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w800,
+              color: PocketPigColors.textPrimary,
+            ),
           ),
         ),
         if (subtitle != null) ...<Widget>[
@@ -630,6 +703,7 @@ class _WardrobeAccessoryChip extends StatelessWidget {
     super.key,
     required this.emoji,
     required this.label,
+    this.style,
     required this.unlockAmount,
     required this.unlocked,
     required this.selected,
@@ -638,6 +712,7 @@ class _WardrobeAccessoryChip extends StatelessWidget {
 
   final String emoji;
   final String label;
+  final AccessoryStyle? style;
   final int unlockAmount;
   final bool unlocked;
   final bool selected;
@@ -656,8 +731,8 @@ class _WardrobeAccessoryChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 50),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
@@ -673,7 +748,7 @@ class _WardrobeAccessoryChip extends StatelessWidget {
                 Text(
                   emoji,
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 17,
                     color: selected ? Colors.white : PocketPigColors.textPrimary,
                   ),
                 ),
@@ -685,41 +760,70 @@ class _WardrobeAccessoryChip extends StatelessWidget {
                     Text(
                       label,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w800,
                         color: selected
                             ? Colors.white
                             : PocketPigColors.textPrimary,
                       ),
                     ),
-                    if (unlockAmount > 0)
+                    if (unlockAmount > 0 || style != null) ...<Widget>[
+                      const SizedBox(height: 2),
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          if (!unlocked) ...<Widget>[
-                            Icon(
-                              Icons.lock_rounded,
-                              size: 11,
-                              color: selected
-                                  ? Colors.white70
-                                  : PocketPigColors.textMuted,
+                          if (style != null) ...<Widget>[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5.5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? Colors.white.withValues(alpha: 0.22)
+                                    : style!.pillBackground,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                style!.label,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: selected
+                                      ? Colors.white
+                                      : style!.pillForeground,
+                                ),
+                              ),
                             ),
-                            const SizedBox(width: 3),
+                            if (unlockAmount > 0) const SizedBox(width: 5),
                           ],
-                          Text(
-                            unlocked ? 'ปลดล็อกแล้ว' : formatBaht(unlockAmount),
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: selected
-                                  ? Colors.white.withValues(alpha: 0.90)
-                                  : (unlocked
-                                        ? PocketPigColors.moneyGreenDark
-                                        : PocketPigColors.textMuted),
+                          if (unlockAmount > 0) ...<Widget>[
+                            if (!unlocked) ...<Widget>[
+                              Icon(
+                                Icons.lock_rounded,
+                                size: 10.5,
+                                color: selected
+                                    ? Colors.white70
+                                    : PocketPigColors.textMuted,
+                              ),
+                              const SizedBox(width: 2.5),
+                            ],
+                            Text(
+                              unlocked ? 'ปลดล็อกแล้ว' : formatBaht(unlockAmount),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: selected
+                                    ? Colors.white.withValues(alpha: 0.90)
+                                    : (unlocked
+                                          ? PocketPigColors.moneyGreenDark
+                                          : PocketPigColors.textMuted),
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
+                    ],
                   ],
                 ),
               ],
