@@ -51,6 +51,8 @@ class PiggyBankJar {
     this.targetDate,
     this.completedAt,
     this.isActive = false,
+    this.notificationsEnabled = true,
+    this.deadlineReminderEnabled = true,
   });
 
   final String id;
@@ -63,6 +65,8 @@ class PiggyBankJar {
   final PigCustomization customization;
   final String category;
   final bool isActive;
+  final bool notificationsEnabled;
+  final bool deadlineReminderEnabled;
 
   PigSkin get skin => customization.skin;
 
@@ -182,6 +186,8 @@ class PiggyBankJar {
     PigCustomization? customization,
     String? category,
     bool? isActive,
+    bool? notificationsEnabled,
+    bool? deadlineReminderEnabled,
   }) {
     return PiggyBankJar(
       id: id,
@@ -194,6 +200,9 @@ class PiggyBankJar {
       customization: customization ?? this.customization,
       category: category ?? this.category,
       isActive: isActive ?? this.isActive,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+      deadlineReminderEnabled:
+          deadlineReminderEnabled ?? this.deadlineReminderEnabled,
     );
   }
 }

@@ -97,6 +97,8 @@ class RemotePiggyApiService {
               'completedAt': jar.completedAt?.toIso8601String(),
               'isActive': jar.isActive,
               'sortOrder': sortOrder,
+              'notificationsEnabled': jar.notificationsEnabled,
+              'deadlineReminderEnabled': jar.deadlineReminderEnabled,
             }),
           )
           .timeout(const Duration(seconds: 8));
@@ -128,6 +130,8 @@ class RemotePiggyApiService {
               'clearTargetDate': jar.targetDate == null,
               'completedAt': jar.completedAt?.toIso8601String(),
               'isActive': jar.isActive,
+              'notificationsEnabled': jar.notificationsEnabled,
+              'deadlineReminderEnabled': jar.deadlineReminderEnabled,
             }),
           )
           .timeout(const Duration(seconds: 8));

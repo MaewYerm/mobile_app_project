@@ -419,6 +419,8 @@ class PiggyBankRepository {
     DateTime? targetDate,
     bool clearTargetDate = false,
     PigSkin? skin,
+    bool? notificationsEnabled,
+    bool? deadlineReminderEnabled,
   }) {
     final trimmedName = name?.trim();
     final trimmedCategory = category?.trim();
@@ -441,6 +443,8 @@ class PiggyBankRepository {
         targetDate: targetDate,
         clearTargetDate: clearTargetDate,
         customization: nextCustom,
+        notificationsEnabled: notificationsEnabled,
+        deadlineReminderEnabled: deadlineReminderEnabled,
       );
     }
 

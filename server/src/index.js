@@ -106,6 +106,8 @@ export function createApp({
       completedAt: jarRow.completed_at,
       isActive: Boolean(jarRow.is_active),
       sortOrder: jarRow.sort_order,
+      notificationsEnabled: jarRow.notifications_enabled === undefined ? true : Boolean(jarRow.notifications_enabled),
+      deadlineReminderEnabled: jarRow.deadline_reminder_enabled === undefined ? true : Boolean(jarRow.deadline_reminder_enabled),
       records: txRows.map((r) => ({
         id: r.id,
         type: r.type,
@@ -266,12 +268,15 @@ export function createApp({
     const completedAt = body.completedAt ? String(body.completedAt) : null;
     const isActive = body.isActive === false ? 0 : 1;
     const sortOrder = Number.parseInt(String(body.sortOrder ?? 0), 10) || 0;
+    const notificationsEnabled = body.notificationsEnabled === false ? 0 : 1;
+    const deadlineReminderEnabled = body.deadlineReminderEnabled === false ? 0 : 1;
 
     db.prepare(
       `INSERT OR REPLACE INTO jars (
          id, user_id, name, goal_amount, category, skin_id, headwear_id, eyewear_id,
-         created_at, target_date, completed_at, is_active, sort_order
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         created_at, target_date, completed_at, is_active, sort_order,
+         notifications_enabled, deadline_reminder_enabled
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       req.user.id,
@@ -286,6 +291,8 @@ export function createApp({
       completedAt,
       isActive,
       sortOrder,
+      notificationsEnabled,
+      deadlineReminderEnabled,
     );
 
     const jarRow = db.prepare('SELECT * FROM jars WHERE id = ? AND user_id = ?').get(id, req.user.id);
@@ -324,11 +331,20 @@ export function createApp({
         : existing.completed_at;
     const isActive =
       body.isActive !== undefined ? (body.isActive ? 1 : 0) : existing.is_active;
+    const notificationsEnabled =
+      body.notificationsEnabled !== undefined
+        ? (body.notificationsEnabled ? 1 : 0)
+        : (existing.notifications_enabled ?? 1);
+    const deadlineReminderEnabled =
+      body.deadlineReminderEnabled !== undefined
+        ? (body.deadlineReminderEnabled ? 1 : 0)
+        : (existing.deadline_reminder_enabled ?? 1);
 
     db.prepare(
       `UPDATE jars
        SET name = ?, goal_amount = ?, category = ?, skin_id = ?, headwear_id = ?, eyewear_id = ?,
-           target_date = ?, completed_at = ?, is_active = ?
+           target_date = ?, completed_at = ?, is_active = ?,
+           notifications_enabled = ?, deadline_reminder_enabled = ?
        WHERE id = ? AND user_id = ?`,
     ).run(
       name,
@@ -340,6 +356,8 @@ export function createApp({
       targetDate,
       completedAt,
       isActive,
+      notificationsEnabled,
+      deadlineReminderEnabled,
       req.params.id,
       req.user.id,
     );

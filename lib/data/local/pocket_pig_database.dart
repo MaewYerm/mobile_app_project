@@ -77,9 +77,19 @@ class SqflitePiggyStore implements LocalPiggyStore {
 
     _db = await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onConfigure: (Database db) async {
         await db.execute('PRAGMA foreign_keys = ON');
+      },
+      onUpgrade: (Database db, int oldVersion, int newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE jars ADD COLUMN notifications_enabled INTEGER NOT NULL DEFAULT 1',
+          );
+          await db.execute(
+            'ALTER TABLE jars ADD COLUMN deadline_reminder_enabled INTEGER NOT NULL DEFAULT 1',
+          );
+        }
       },
       onCreate: (Database db, int version) async {
         await db.execute('''
@@ -95,7 +105,9 @@ class SqflitePiggyStore implements LocalPiggyStore {
             target_date TEXT,
             completed_at TEXT,
             is_active INTEGER NOT NULL,
-            sort_order INTEGER NOT NULL
+            sort_order INTEGER NOT NULL,
+            notifications_enabled INTEGER NOT NULL DEFAULT 1,
+            deadline_reminder_enabled INTEGER NOT NULL DEFAULT 1
           )
         ''');
 
@@ -335,6 +347,8 @@ Map<String, Object?> piggyBankJarToRow(
     'completed_at': jar.completedAt?.toIso8601String(),
     'is_active': jar.isActive ? 1 : 0,
     'sort_order': sortOrder,
+    'notifications_enabled': jar.notificationsEnabled ? 1 : 0,
+    'deadline_reminder_enabled': jar.deadlineReminderEnabled ? 1 : 0,
   };
 }
 
@@ -368,6 +382,14 @@ PiggyBankJar piggyBankJarFromRow(
 
   final rawIsActive = row['is_active'] ?? row['isActive'];
   final isActive = rawIsActive == true || rawIsActive == 1;
+  final rawNoti = row['notifications_enabled'] ?? row['notificationsEnabled'];
+  final notificationsEnabled =
+      rawNoti == null ? true : (rawNoti == true || rawNoti == 1);
+  final rawDeadlineNoti =
+      row['deadline_reminder_enabled'] ?? row['deadlineReminderEnabled'];
+  final deadlineReminderEnabled = rawDeadlineNoti == null
+      ? true
+      : (rawDeadlineNoti == true || rawDeadlineNoti == 1);
 
   return PiggyBankJar(
     id: row['id']?.toString() ?? 'jar_1',
@@ -394,6 +416,8 @@ PiggyBankJar piggyBankJarFromRow(
     ),
     category: row['category']?.toString() ?? 'ออมทั่วไป',
     isActive: isActive,
+    notificationsEnabled: notificationsEnabled,
+    deadlineReminderEnabled: deadlineReminderEnabled,
   );
 }
 

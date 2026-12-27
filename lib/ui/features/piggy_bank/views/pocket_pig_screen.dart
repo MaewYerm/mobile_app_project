@@ -9,6 +9,7 @@ import '../../../../domain/models/pig_mood.dart';
 import '../../../../domain/models/piggy_bank_jar.dart';
 import '../../../core/theme/pocket_pig_theme.dart';
 import '../../notifications/views/account_notifications_dialog.dart';
+import '../../profile/views/profile_page.dart';
 import '../view_models/pocket_pig_view_model.dart';
 import 'widgets/cash_check_dialog.dart';
 import 'widgets/fire_edge_overlay.dart';
@@ -407,7 +408,7 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                                       (vm.authService != null &&
                                               vm.notificationService != null)
                                           ? () {
-                                              AccountNotificationsDialog.show(
+                                              NotificationsDialog.show(
                                                 context,
                                                 viewModel: vm,
                                                 authService: vm.authService!,
@@ -462,12 +463,22 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                                             _handleCreateNewActiveJar,
                                       ),
                                     ),
-                                    _ => Padding(
+                                    2 => Padding(
                                       key: const ValueKey<int>(2),
                                       padding: EdgeInsets.symmetric(
                                         horizontal: isCompact ? 14 : 28,
                                       ),
                                       child: WardrobePage(
+                                        viewModel: vm,
+                                        bottomClearance: navClearance,
+                                      ),
+                                    ),
+                                    _ => Padding(
+                                      key: const ValueKey<int>(3),
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: isCompact ? 14 : 28,
+                                      ),
+                                      child: ProfilePage(
                                         viewModel: vm,
                                         bottomClearance: navClearance,
                                       ),
@@ -546,6 +557,12 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                               activeIcon: Icons.auto_awesome_rounded,
                               showBadge: vm.hasNewUnlock,
                               badgeColor: PocketPigColors.coinYellow,
+                            ),
+                            const LiquidGlassNavItem(
+                              key: Key('nav_tab_profile'),
+                              label: 'โปรไฟล์',
+                              icon: Icons.person_outline_rounded,
+                              activeIcon: Icons.person_rounded,
                             ),
                           ],
                         );

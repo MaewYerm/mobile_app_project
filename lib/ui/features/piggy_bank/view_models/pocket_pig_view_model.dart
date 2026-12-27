@@ -390,14 +390,17 @@ class PocketPigViewModel extends ChangeNotifier {
     if (unlockAnnouncement != null) {
       _hasNewUnlock = true;
     }
-    if (justReachedGoal) {
+    if (justReachedGoal && currentJar.notificationsEnabled) {
       unawaited(
         notificationService?.showOfflineNotification(
           title: 'เย้! ออมครบเป้าหมาย "${currentJar.name}" แล้ว 🎉',
           body: 'ยอดเงินถึงเป้าหมาย ${formatBaht(currentJar.goalAmount)} เรียบร้อย เก่งมากเลย 🐷💗',
+          channel: 'jar',
         ),
       );
     }
+    unawaited(notificationService?.syncSummarySchedules(allJars));
+    unawaited(notificationService?.refreshReengagementSchedules());
 
     Duration moodDuration = const Duration(milliseconds: 1950);
     Duration bubbleDuration = const Duration(milliseconds: 2600);
@@ -665,8 +668,8 @@ class PocketPigViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Edits metadata (name, custom goal, category, deadline, skin) on either an
-  /// active jar or an archived previous jar.
+  /// Edits metadata (name, custom goal, category, deadline, skin, notification
+  /// toggles) on either an active jar or an archived previous jar.
   void updateJar({
     required String jarId,
     String? name,
@@ -675,6 +678,8 @@ class PocketPigViewModel extends ChangeNotifier {
     DateTime? targetDate,
     bool clearTargetDate = false,
     PigSkin? skin,
+    bool? notificationsEnabled,
+    bool? deadlineReminderEnabled,
   }) {
     if (_repository.updateJar(
       jarId: jarId,
@@ -684,17 +689,27 @@ class PocketPigViewModel extends ChangeNotifier {
       targetDate: targetDate,
       clearTargetDate: clearTargetDate,
       skin: skin,
+      notificationsEnabled: notificationsEnabled,
+      deadlineReminderEnabled: deadlineReminderEnabled,
     )) {
-      if (targetDate != null) {
-        final edited = _repository.allJars.where((PiggyBankJar j) => j.id == jarId);
-        if (edited.isNotEmpty) {
-          unawaited(
-            notificationService?.scheduleJarDeadlineReminder(edited.first),
-          );
-        }
+      final edited = _repository.allJars.where((PiggyBankJar j) => j.id == jarId);
+      if (edited.isNotEmpty) {
+        unawaited(
+          notificationService?.scheduleJarDeadlineReminder(edited.first),
+        );
       }
       notifyListeners();
     }
+  }
+
+  /// Toggles notifications on/off for a specific piggy bank jar.
+  void setJarNotificationsEnabled(String jarId, bool enabled) {
+    updateJar(jarId: jarId, notificationsEnabled: enabled);
+  }
+
+  /// Toggles the target-date deadline reminder on/off for a specific jar.
+  void setJarDeadlineReminderEnabled(String jarId, bool enabled) {
+    updateJar(jarId: jarId, deadlineReminderEnabled: enabled);
   }
 
   /// Deletes an archived jar or an extra active jar.

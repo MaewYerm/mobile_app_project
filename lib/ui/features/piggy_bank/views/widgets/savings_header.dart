@@ -95,7 +95,7 @@ class SavingsHeader extends StatelessWidget {
   }
 }
 
-class _ComicAccountBellButton extends StatelessWidget {
+class _ComicAccountBellButton extends StatefulWidget {
   const _ComicAccountBellButton({
     required this.size,
     required this.unreadCount,
@@ -109,78 +109,79 @@ class _ComicAccountBellButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_ComicAccountBellButton> createState() =>
+      _ComicAccountBellButtonState();
+}
+
+class _ComicAccountBellButtonState extends State<_ComicAccountBellButton> {
+  bool _isPressed = false;
+
+  @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: 'บัญชี & การแจ้งเตือน',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: const Key('account_notifications_button'),
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.center,
-              children: <Widget>[
-                Container(
-                  width: size - 4,
-                  height: size - 4,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isAuthenticated
-                          ? const <Color>[Color(0xFFFFF8FA), Color(0xFFFFD8E9)]
-                          : const <Color>[Color(0xFFFFFFFF), Color(0xFFFFEEF5)],
+      message: 'การแจ้งเตือน',
+      child: Semantics(
+        button: true,
+        label: 'การแจ้งเตือน',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: const Key('account_notifications_button'),
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => setState(() => _isPressed = true),
+            onTapUp: (_) => setState(() => _isPressed = false),
+            onTapCancel: () => setState(() => _isPressed = false),
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: _isPressed ? 0.90 : 1.0,
+              duration: const Duration(milliseconds: 110),
+              curve: Curves.easeOutCubic,
+              child: SizedBox(
+                width: widget.size,
+                height: widget.size,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    Image.asset(
+                      'assets/images/notification_button.png',
+                      width: widget.size,
+                      height: widget.size,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
                     ),
-                    border: Border.all(
-                      color: const Color(0xFF1A1118),
-                      width: 2.0,
-                    ),
-                    boxShadow: const <BoxShadow>[
-                      BoxShadow(
-                        color: Color(0xFF1A1118),
-                        offset: Offset(1.5, 2.0),
-                      ),
-                    ],
-                  ),
-                  child: Icon(
-                    isAuthenticated
-                        ? Icons.notifications_active_rounded
-                        : Icons.notifications_none_rounded,
-                    size: size * 0.46,
-                    color: PocketPigColors.pinkDeep,
-                  ),
-                ),
-                if (unreadCount > 0)
-                  Positioned(
-                    right: 1,
-                    top: 1,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4.5,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: PocketPigColors.pinkPrimary,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
-                      child: Text(
-                        unreadCount > 9 ? '9+' : '$unreadCount',
-                        style: const TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
+                    if (widget.unreadCount > 0)
+                      Positioned(
+                        right: -1,
+                        top: -1,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4.5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: PocketPigColors.pinkPrimary,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: const Color(0xFF1A1118),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Text(
+                            widget.unreadCount > 9
+                                ? '9+'
+                                : '${widget.unreadCount}',
+                            style: const TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
