@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/piggy_bank_repository.dart';
+import '../../../../data/services/auth_service.dart';
 import '../../../../data/services/background_music_service.dart';
+import '../../../../data/services/notification_service.dart';
 import '../../../../domain/models/money_item.dart';
 import '../../../../domain/models/pig_customization.dart';
 import '../../../../domain/models/pig_mood.dart';
@@ -17,10 +19,74 @@ class PocketPigViewModel extends ChangeNotifier {
   PocketPigViewModel({
     required this._repository,
     this._musicService,
+    this.authService,
+    this.notificationService,
   });
 
   final PiggyBankRepository _repository;
   final BackgroundMusicService? _musicService;
+  final AuthService? authService;
+  final NotificationService? notificationService;
+
+  bool _isSyncing = false;
+  String? _lastSyncMessage;
+
+  bool get isSyncing => _isSyncing;
+  String? get lastSyncMessage => _lastSyncMessage;
+  int get unreadNotificationsCount => notificationService?.unreadCount ?? 0;
+
+  /// Restores locally persisted SQLite piggy banks and transactions.
+  Future<void> hydrateLocalData() async {
+    final loaded = await _repository.hydrateFromLocal();
+    if (loaded) {
+      _selectedJarId = _repository.currentJar.id;
+      notifyListeners();
+    }
+  }
+
+  /// Syncs piggy banks, transactions, and online notifications with the REST API
+  /// for the currently signed-in member.
+  Future<bool> syncWithServer() async {
+    final auth = authService;
+    if (auth == null || !auth.isAuthenticated || auth.user == null) {
+      _repository.configureRemote(baseUrl: null, token: null);
+      notificationService?.unbindSession();
+      return false;
+    }
+
+    _isSyncing = true;
+    _lastSyncMessage = 'กำลังซิงก์ข้อมูลกับเซิร์ฟเวอร์...';
+    notifyListeners();
+
+    final ok = await _repository.syncFromServer(
+      baseUrl: auth.baseUrl,
+      token: auth.user!.token,
+    );
+    if (ok) {
+      _selectedJarId = _repository.currentJar.id;
+      _lastSyncMessage = 'ซิงก์กับเซิร์ฟเวอร์สำเร็จ ✨';
+      unawaited(
+        notificationService?.bindAuthenticatedSession(
+          baseUrl: auth.baseUrl,
+          token: auth.user!.token,
+        ),
+      );
+    } else {
+      _lastSyncMessage = 'ใช้งานข้อมูลจาก SQLite ในเครื่อง (ออฟไลน์)';
+    }
+
+    _isSyncing = false;
+    notifyListeners();
+    return ok;
+  }
+
+  /// Detaches remote API credentials on logout or when entering Guest mode.
+  void disconnectRemoteSession() {
+    _repository.configureRemote(baseUrl: null, token: null);
+    notificationService?.unbindSession();
+    _lastSyncMessage = null;
+    notifyListeners();
+  }
 
   static const List<String> _coinCheers = <String>[
     'เย้! หยอดเหรียญแล้ว 💛',
@@ -297,6 +363,9 @@ class PocketPigViewModel extends ChangeNotifier {
     _cheerMessage = 'สร้างกระปุก "${created.name}" แล้ว! 🐷✨';
     _scheduleMoodReset(const Duration(milliseconds: 1800));
     _scheduleBubbleReset(const Duration(milliseconds: 2400));
+    if (created.targetDate != null) {
+      unawaited(notificationService?.scheduleJarDeadlineReminder(created));
+    }
     notifyListeners();
     return created;
   }
@@ -320,6 +389,14 @@ class PocketPigViewModel extends ChangeNotifier {
 
     if (unlockAnnouncement != null) {
       _hasNewUnlock = true;
+    }
+    if (justReachedGoal) {
+      unawaited(
+        notificationService?.showOfflineNotification(
+          title: 'เย้! ออมครบเป้าหมาย "${currentJar.name}" แล้ว 🎉',
+          body: 'ยอดเงินถึงเป้าหมาย ${formatBaht(currentJar.goalAmount)} เรียบร้อย เก่งมากเลย 🐷💗',
+        ),
+      );
     }
 
     Duration moodDuration = const Duration(milliseconds: 1950);
@@ -608,6 +685,14 @@ class PocketPigViewModel extends ChangeNotifier {
       clearTargetDate: clearTargetDate,
       skin: skin,
     )) {
+      if (targetDate != null) {
+        final edited = _repository.allJars.where((PiggyBankJar j) => j.id == jarId);
+        if (edited.isNotEmpty) {
+          unawaited(
+            notificationService?.scheduleJarDeadlineReminder(edited.first),
+          );
+        }
+      }
       notifyListeners();
     }
   }

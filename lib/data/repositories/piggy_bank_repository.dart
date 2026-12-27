@@ -1,12 +1,25 @@
+import 'dart:async';
+
 import '../../domain/models/money_item.dart';
 import '../../domain/models/pig_customization.dart';
 import '../../domain/models/piggy_bank_jar.dart';
+import '../local/pocket_pig_database.dart';
+import '../services/remote_piggy_api_service.dart';
 
 /// Repository responsible for managing Pocket Pig's multiple simultaneous
 /// active piggy banks, archived previous piggy banks, deposits/withdrawals,
 /// custom goals, deadlines, and separated unlock progress.
+///
+/// Uses an **Offline-First** architecture:
+/// - Every change is immediately persisted to local SQLite ([LocalPiggyStore]).
+/// - When a member is signed in, CRUD changes are synced to the REST API
+///   ([RemotePiggyApiService]) automatically.
 class PiggyBankRepository {
-  PiggyBankRepository() {
+  PiggyBankRepository({
+    LocalPiggyStore? localStore,
+    RemotePiggyApiService? remoteApi,
+  }) : _localStore = localStore ?? InMemoryPiggyStore(),
+       _remoteApi = remoteApi ?? RemotePiggyApiService() {
     _activeJars.add(
       PiggyBankJar(
         id: 'jar_1',
@@ -19,6 +32,125 @@ class PiggyBankRepository {
         isActive: true,
       ),
     );
+  }
+
+  final LocalPiggyStore _localStore;
+  final RemotePiggyApiService _remoteApi;
+
+  String? _remoteBaseUrl;
+  String? _authToken;
+
+  bool get isRemoteConnected =>
+      _remoteBaseUrl != null && _authToken != null && _authToken!.isNotEmpty;
+
+  /// Binds authenticated server credentials so CRUD mutations sync to Server.
+  void configureRemote({String? baseUrl, String? token}) {
+    _remoteBaseUrl = baseUrl;
+    _authToken = token;
+  }
+
+  /// Loads previously saved piggy banks & transactions from local SQLite DB.
+  Future<bool> hydrateFromLocal() async {
+    try {
+      final snapshot = await _localStore.loadAll();
+      if (snapshot == null || snapshot.jars.isEmpty) {
+        return false;
+      }
+      _applyLoadedSnapshot(
+        jars: snapshot.jars,
+        deletedCarryOver: snapshot.deletedCarryOver,
+        activeJarId: snapshot.activeJarId,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Fetches the member's jars & transactions from Server API (`GET /api/jars`),
+  /// updates local state, and caches them into local SQLite.
+  Future<bool> syncFromServer({
+    required String baseUrl,
+    required String token,
+  }) async {
+    configureRemote(baseUrl: baseUrl, token: token);
+    final payload = await _remoteApi.fetchJars(baseUrl: baseUrl, token: token);
+    if (payload == null) {
+      return false;
+    }
+    if (payload.jars.isEmpty) {
+      // Seed server with our starter jar if user has none on server yet
+      await _remoteApi.createJar(
+        baseUrl: baseUrl,
+        token: token,
+        jar: currentJar,
+        sortOrder: 0,
+      );
+      return true;
+    }
+
+    _applyLoadedSnapshot(
+      jars: payload.jars,
+      deletedCarryOver: payload.deletedCarryOver,
+    );
+    await _persistLocal();
+    return true;
+  }
+
+  void _applyLoadedSnapshot({
+    required List<PiggyBankJar> jars,
+    required int deletedCarryOver,
+    String? activeJarId,
+  }) {
+    final active = jars.where((PiggyBankJar j) => j.isActive).toList();
+    final archived = jars.where((PiggyBankJar j) => !j.isActive).toList();
+
+    _activeJars
+      ..clear()
+      ..addAll(
+        active.isNotEmpty
+            ? active
+            : <PiggyBankJar>[
+                PiggyBankJar(
+                  id: 'jar_1',
+                  name: 'กระปุกใบที่ 1',
+                  goalAmount: 1000,
+                  records: const <DepositRecord>[],
+                  createdAt: DateTime.now(),
+                  customization: const PigCustomization(),
+                  category: 'ออมทั่วไป',
+                  isActive: true,
+                ),
+              ],
+      );
+    _previousJars
+      ..clear()
+      ..addAll(archived);
+    _deletedArchivedDepositsCarryOver = deletedCarryOver;
+
+    if (activeJarId != null) {
+      final idx = _activeJars.indexWhere((PiggyBankJar j) => j.id == activeJarId);
+      _activeJarIndex = idx >= 0 ? idx : 0;
+    } else {
+      _activeJarIndex = 0;
+    }
+
+    _nextJarNumber = _activeJars.length + _previousJars.length;
+    var maxRec = 1;
+    for (final j in allJars) {
+      maxRec += j.records.length;
+    }
+    _nextRecordId = maxRec;
+  }
+
+  Future<void> _persistLocal() async {
+    try {
+      await _localStore.saveAll(
+        jars: allJars,
+        deletedCarryOver: _deletedArchivedDepositsCarryOver,
+        activeJarId: currentJar.id,
+      );
+    } catch (_) {}
   }
 
   static const List<PigSkin> _autoNewJarSkins = <PigSkin>[
@@ -133,12 +265,23 @@ class PiggyBankRepository {
     );
     _activeJars.add(jar);
     _activeJarIndex = _activeJars.length - 1;
+    unawaited(_persistLocal());
+    if (isRemoteConnected) {
+      unawaited(
+        _remoteApi.createJar(
+          baseUrl: _remoteBaseUrl!,
+          token: _authToken!,
+          jar: jar,
+          sortOrder: _activeJars.length - 1,
+        ),
+      );
+    }
     return jar;
   }
 
   DepositRecord addDeposit(MoneyItem item) {
     final record = DepositRecord(
-      id: 'dep_${_nextRecordId++}',
+      id: 'dep_${DateTime.now().microsecondsSinceEpoch}_${_nextRecordId++}',
       item: item,
       timestamp: DateTime.now(),
       type: TransactionType.deposit,
@@ -150,6 +293,17 @@ class PiggyBankRepository {
         ...jar.records,
       ]),
     );
+    unawaited(_persistLocal());
+    if (isRemoteConnected) {
+      unawaited(
+        _remoteApi.createTransaction(
+          baseUrl: _remoteBaseUrl!,
+          token: _authToken!,
+          jarId: jar.id,
+          record: record,
+        ),
+      );
+    }
     return record;
   }
 
@@ -168,7 +322,7 @@ class PiggyBankRepository {
     final trimmedReason = reasonTag.trim().isEmpty ? 'อื่นๆ' : reasonTag.trim();
     final trimmedNote = note?.trim();
     final record = DepositRecord(
-      id: 'wd_${_nextRecordId++}',
+      id: 'wd_${DateTime.now().microsecondsSinceEpoch}_${_nextRecordId++}',
       item: MoneyItem.withdrawal(amount),
       timestamp: DateTime.now(),
       type: TransactionType.withdrawal,
@@ -183,6 +337,17 @@ class PiggyBankRepository {
         ...jar.records,
       ]),
     );
+    unawaited(_persistLocal());
+    if (isRemoteConnected) {
+      unawaited(
+        _remoteApi.createTransaction(
+          baseUrl: _remoteBaseUrl!,
+          token: _authToken!,
+          jarId: jar.id,
+          record: record,
+        ),
+      );
+    }
     return record;
   }
 
@@ -196,6 +361,16 @@ class PiggyBankRepository {
       records: List<DepositRecord>.unmodifiable(jar.records.sublist(1)),
     );
     _sanitizeAllCustomizations();
+    unawaited(_persistLocal());
+    if (isRemoteConnected) {
+      unawaited(
+        _remoteApi.deleteTransaction(
+          baseUrl: _remoteBaseUrl!,
+          token: _authToken!,
+          transactionId: removed.id,
+        ),
+      );
+    }
     return removed;
   }
 
@@ -204,6 +379,16 @@ class PiggyBankRepository {
       return;
     }
     _activeJars[_activeJarIndex] = currentJar.copyWith(goalAmount: amount);
+    unawaited(_persistLocal());
+    if (isRemoteConnected) {
+      unawaited(
+        _remoteApi.updateJar(
+          baseUrl: _remoteBaseUrl!,
+          token: _authToken!,
+          jar: currentJar,
+        ),
+      );
+    }
   }
 
   void renameCurrentJar(String name) {
@@ -212,6 +397,16 @@ class PiggyBankRepository {
       return;
     }
     _activeJars[_activeJarIndex] = currentJar.copyWith(name: trimmed);
+    unawaited(_persistLocal());
+    if (isRemoteConnected) {
+      unawaited(
+        _remoteApi.updateJar(
+          baseUrl: _remoteBaseUrl!,
+          token: _authToken!,
+          jar: currentJar,
+        ),
+      );
+    }
   }
 
   /// Updates metadata (name, goal, category, deadline, skin) on ANY jar —
@@ -252,12 +447,32 @@ class PiggyBankRepository {
     final activeIdx = _activeJars.indexWhere((PiggyBankJar j) => j.id == jarId);
     if (activeIdx >= 0) {
       _activeJars[activeIdx] = applyEdits(_activeJars[activeIdx]);
+      unawaited(_persistLocal());
+      if (isRemoteConnected) {
+        unawaited(
+          _remoteApi.updateJar(
+            baseUrl: _remoteBaseUrl!,
+            token: _authToken!,
+            jar: _activeJars[activeIdx],
+          ),
+        );
+      }
       return true;
     }
 
     final prevIdx = _previousJars.indexWhere((PiggyBankJar j) => j.id == jarId);
     if (prevIdx >= 0) {
       _previousJars[prevIdx] = applyEdits(_previousJars[prevIdx]);
+      unawaited(_persistLocal());
+      if (isRemoteConnected) {
+        unawaited(
+          _remoteApi.updateJar(
+            baseUrl: _remoteBaseUrl!,
+            token: _authToken!,
+            jar: _previousJars[prevIdx],
+          ),
+        );
+      }
       return true;
     }
 
@@ -271,6 +486,16 @@ class PiggyBankRepository {
     if (prevIdx >= 0) {
       final removed = _previousJars.removeAt(prevIdx);
       _deletedArchivedDepositsCarryOver += removed.totalDeposits;
+      unawaited(_persistLocal());
+      if (isRemoteConnected) {
+        unawaited(
+          _remoteApi.deleteJar(
+            baseUrl: _remoteBaseUrl!,
+            token: _authToken!,
+            jarId: jarId,
+          ),
+        );
+      }
       return true;
     }
 
@@ -282,6 +507,16 @@ class PiggyBankRepository {
         _deletedArchivedDepositsCarryOver += removed.totalDeposits;
         if (_activeJarIndex >= _activeJars.length) {
           _activeJarIndex = _activeJars.length - 1;
+        }
+        unawaited(_persistLocal());
+        if (isRemoteConnected) {
+          unawaited(
+            _remoteApi.deleteJar(
+              baseUrl: _remoteBaseUrl!,
+              token: _authToken!,
+              jarId: jarId,
+            ),
+          );
         }
         return true;
       }
@@ -324,12 +559,40 @@ class PiggyBankRepository {
       isActive: true,
     );
     _activeJars[_activeJarIndex] = replacement;
+    unawaited(_persistLocal());
+    if (isRemoteConnected) {
+      unawaited(
+        _remoteApi.updateJar(
+          baseUrl: _remoteBaseUrl!,
+          token: _authToken!,
+          jar: archived,
+        ),
+      );
+      unawaited(
+        _remoteApi.createJar(
+          baseUrl: _remoteBaseUrl!,
+          token: _authToken!,
+          jar: replacement,
+          sortOrder: _activeJarIndex,
+        ),
+      );
+    }
     return archived;
   }
 
   void updateCustomization(PigCustomization next) {
     _activeJars[_activeJarIndex] = currentJar.copyWith(customization: next);
     _sanitizeAllCustomizations();
+    unawaited(_persistLocal());
+    if (isRemoteConnected) {
+      unawaited(
+        _remoteApi.updateJar(
+          baseUrl: _remoteBaseUrl!,
+          token: _authToken!,
+          jar: currentJar,
+        ),
+      );
+    }
   }
 
   void clearAll() {
@@ -351,6 +614,23 @@ class PiggyBankRepository {
     _activeJarIndex = 0;
     _nextJarNumber = 1;
     _deletedArchivedDepositsCarryOver = 0;
+    unawaited(_persistLocal());
+    if (isRemoteConnected) {
+      unawaited(
+        _remoteApi
+            .clearAllJars(baseUrl: _remoteBaseUrl!, token: _authToken!)
+            .then<void>((_) async {
+              if (isRemoteConnected) {
+                await _remoteApi.createJar(
+                  baseUrl: _remoteBaseUrl!,
+                  token: _authToken!,
+                  jar: currentJar,
+                  sortOrder: 0,
+                );
+              }
+            }),
+      );
+    }
   }
 
   void _sanitizeAllCustomizations() {

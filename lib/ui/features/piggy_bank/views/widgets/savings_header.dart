@@ -16,12 +16,18 @@ class SavingsHeader extends StatelessWidget {
     required this.isMusicEnabled,
     required this.isCompact,
     required this.onToggleMusic,
+    this.unreadNotificationsCount = 0,
+    this.isAuthenticated = false,
+    this.onOpenAccountNotifications,
   });
 
   final int totalAmount;
   final bool isMusicEnabled;
   final bool isCompact;
   final VoidCallback onToggleMusic;
+  final int unreadNotificationsCount;
+  final bool isAuthenticated;
+  final VoidCallback? onOpenAccountNotifications;
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +78,113 @@ class SavingsHeader extends StatelessWidget {
             onToggleMusic();
           },
         ),
+        if (onOpenAccountNotifications != null) ...<Widget>[
+          SizedBox(width: isCompact ? 6 : 8),
+          _ComicAccountBellButton(
+            size: actionSize,
+            unreadCount: unreadNotificationsCount,
+            isAuthenticated: isAuthenticated,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onOpenAccountNotifications!();
+            },
+          ),
+        ],
       ],
+    );
+  }
+}
+
+class _ComicAccountBellButton extends StatelessWidget {
+  const _ComicAccountBellButton({
+    required this.size,
+    required this.unreadCount,
+    required this.isAuthenticated,
+    required this.onTap,
+  });
+
+  final double size;
+  final int unreadCount;
+  final bool isAuthenticated;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'บัญชี & การแจ้งเตือน',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const Key('account_notifications_button'),
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: <Widget>[
+                Container(
+                  width: size - 4,
+                  height: size - 4,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: isAuthenticated
+                          ? const <Color>[Color(0xFFFFF8FA), Color(0xFFFFD8E9)]
+                          : const <Color>[Color(0xFFFFFFFF), Color(0xFFFFEEF5)],
+                    ),
+                    border: Border.all(
+                      color: const Color(0xFF1A1118),
+                      width: 2.0,
+                    ),
+                    boxShadow: const <BoxShadow>[
+                      BoxShadow(
+                        color: Color(0xFF1A1118),
+                        offset: Offset(1.5, 2.0),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    isAuthenticated
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_none_rounded,
+                    size: size * 0.46,
+                    color: PocketPigColors.pinkDeep,
+                  ),
+                ),
+                if (unreadCount > 0)
+                  Positioned(
+                    right: 1,
+                    top: 1,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4.5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: PocketPigColors.pinkPrimary,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        unreadCount > 9 ? '9+' : '$unreadCount',
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

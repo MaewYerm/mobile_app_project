@@ -8,6 +8,7 @@ import '../../../../domain/models/money_item.dart';
 import '../../../../domain/models/pig_mood.dart';
 import '../../../../domain/models/piggy_bank_jar.dart';
 import '../../../core/theme/pocket_pig_theme.dart';
+import '../../notifications/views/account_notifications_dialog.dart';
 import '../view_models/pocket_pig_view_model.dart';
 import 'widgets/cash_check_dialog.dart';
 import 'widgets/fire_edge_overlay.dart';
@@ -398,6 +399,23 @@ class _PocketPigScreenState extends State<PocketPigScreen>
                                   isMusicEnabled: vm.isMusicEnabled,
                                   isCompact: isCompact,
                                   onToggleMusic: vm.toggleMusic,
+                                  unreadNotificationsCount:
+                                      vm.unreadNotificationsCount,
+                                  isAuthenticated:
+                                      vm.authService?.isAuthenticated ?? false,
+                                  onOpenAccountNotifications:
+                                      (vm.authService != null &&
+                                              vm.notificationService != null)
+                                          ? () {
+                                              AccountNotificationsDialog.show(
+                                                context,
+                                                viewModel: vm,
+                                                authService: vm.authService!,
+                                                notificationService:
+                                                    vm.notificationService!,
+                                              );
+                                            }
+                                          : null,
                                 ),
                               ),
 

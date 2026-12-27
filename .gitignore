@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Node.js backend artifacts
+server/node_modules/
+server/data/
